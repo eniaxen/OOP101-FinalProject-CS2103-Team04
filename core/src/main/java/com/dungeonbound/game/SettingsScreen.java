@@ -169,14 +169,29 @@ public final class SettingsScreen extends ScreenAdapter {
         acc.add(new SimpleRow("Mag-logout", "Log out", account::logout));
         rows.add(acc);
 
-        // 1: Gameplay Layout (key bindings, galing sa GameControls)
+        // 1: Gameplay Layout (control scheme, key bindings, tutorial)
         List<Row> gp = new ArrayList<>();
+        gp.add(new Row() {
+            @Override String label() { return text("Kontrol sa Laro", "Control Mode"); }
+            @Override String value() { return DungeonBound.getControlSchemePref().label; }
+            @Override void adjust(int dir) {
+                DungeonBound.ControlScheme[] vals = DungeonBound.ControlScheme.values();
+                int next = (DungeonBound.getControlSchemePref().ordinal() + dir + vals.length) % vals.length;
+                DungeonBound.setControlSchemePref(vals[next]);
+            }
+            @Override void activate() { adjust(1); }
+        });
         gp.add(new KeyRow(GameControls.Action.LEFT, "Pakaliwa", "Move Left"));
         gp.add(new KeyRow(GameControls.Action.RIGHT, "Pakanan", "Move Right"));
         gp.add(new KeyRow(GameControls.Action.SELECT, "Piliin", "Select"));
         gp.add(new KeyRow(GameControls.Action.BACK, "Bumalik", "Back"));
+        gp.add(new SimpleRow("Ulitin ang Tutorial", "Replay Tutorial", () -> {
+            DungeonBound.requestTutorialReplay();
+            showToast(text("Uulitin ang tutorial pagbalik", "Tutorial will replay on resume"));
+        }));
         gp.add(new SimpleRow("I-reset sa Default", "Reset to Default", () -> {
             for (GameControls.Action a : GameControls.Action.values()) GameControls.set(a, a.defaults);
+            DungeonBound.setControlSchemePref(DungeonBound.ControlScheme.WASD);
             showToast(text("Naibalik na ang default", "Defaults restored"));
         }));
         rows.add(gp);

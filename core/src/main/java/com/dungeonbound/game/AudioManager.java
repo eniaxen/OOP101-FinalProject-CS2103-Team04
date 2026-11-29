@@ -352,6 +352,14 @@ public class AudioManager {
         playSfx("audio/sfx_player_hurt.wav", 0.85f);
     }
 
+    public void playLowHp() {
+        playSfx("audio/sfx_low_hp.wav", 0.9f);
+    }
+
+    public void playQuestNotif() {
+        playSfx("audio/sfx_quest_notif.wav", 0.85f);
+    }
+
     public void playDoorOpen() {
         playSfx("audio/sfx_door_open.wav", 0.75f);
     }

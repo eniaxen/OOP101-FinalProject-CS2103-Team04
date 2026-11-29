@@ -8,6 +8,8 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFontParameter;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.scenes.scene2d.Group;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
@@ -31,6 +33,7 @@ public class QuestPanel implements Disposable {
     private final QuestState state;
     private final Runnable onClaimed;
     private final Texture texBanner, texPanel, texClaim, texClaimed, texCoin, texRod;
+    private final BitmapFont questFont;
     private final Sound sfxCoin;
     private final Image banner, claimBtn, coinIcon;
     private final Label title, sub, obj1, obj2, obj3, reward;
@@ -65,14 +68,23 @@ public class QuestPanel implements Disposable {
         panelImg.setTouchable(Touchable.disabled);
         scroll.addActor(panelImg);
 
-        Label.LabelStyle ink = new Label.LabelStyle(font, new Color(0.25f, 0.15f, 0.08f, 1f));
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("fonts/nunito_semibold.ttf"));
+        FreeTypeFontParameter fp = new FreeTypeFontParameter();
+        fp.size = 32;
+        fp.minFilter = Texture.TextureFilter.Linear;
+        fp.magFilter = Texture.TextureFilter.Linear;
+        fp.characters = FreeTypeFontGenerator.DEFAULT_CHARS + "\u20B1";
+        questFont = gen.generateFont(fp);
+        gen.dispose();
+
+        Label.LabelStyle ink = new Label.LabelStyle(questFont, new Color(0.25f, 0.15f, 0.08f, 1f));
         float left = W * 0.12f, lw = W * 0.80f;
-        title = label("A New Beginning", ink, 17f, left, 0.30f, lw);
-        sub   = label("Main Quest", ink, 12f, left, 0.355f, lw);
-        obj1  = label("", ink, 13f, left, 0.43f, lw);
-        obj2  = label("", ink, 13f, left, 0.49f, lw);
-        obj3  = label("", ink, 13f, left, 0.55f, lw);
-        reward = label("Reward: \u20B1" + QuestState.STARTER_REWARD, ink, 14f, left, 0.67f, 130f);
+        title = label("A New Beginning", ink, 16f, left, 0.30f, lw);
+        sub   = label("Main Quest", ink, 11.5f, left, 0.355f, lw);
+        obj1  = label("", ink, 12.5f, left, 0.43f, lw);
+        obj2  = label("", ink, 12.5f, left, 0.49f, lw);
+        obj3  = label("", ink, 12.5f, left, 0.55f, lw);
+        reward = label("Reward: \u20B1" + QuestState.STARTER_REWARD, ink, 13.5f, left, 0.67f, 130f);
         scroll.addActor(title); scroll.addActor(sub);
         scroll.addActor(obj1); scroll.addActor(obj2); scroll.addActor(obj3); scroll.addActor(reward);
 
@@ -125,8 +137,9 @@ public class QuestPanel implements Disposable {
 
     private void claim() {
         if (state.claimReward() > 0) {
-            sfxCoin.play(0.8f);
+            AudioManager.getInstance().playQuestNotif();
             refresh();
+            close();
             if (onClaimed != null) onClaimed.run();
         }
     }
@@ -198,6 +211,7 @@ public class QuestPanel implements Disposable {
     }
 
     @Override public void dispose() {
+        questFont.dispose();
         texBanner.dispose(); texPanel.dispose(); texClaim.dispose(); texClaimed.dispose();
         texCoin.dispose(); texRod.dispose(); sfxCoin.dispose();
     }

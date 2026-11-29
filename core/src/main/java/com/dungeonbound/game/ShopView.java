@@ -27,9 +27,36 @@ import com.badlogic.gdx.utils.Disposable;
  */
 public class ShopView implements Disposable {
     private static class Item {
-        final String id, name, iconPath; final int price; Texture icon;
-        Item(String id, String name, int price, String iconPath) { this.id = id; this.name = name; this.price = price; this.iconPath = iconPath; }
-        boolean locked() { return id == null; }
+        final String id, name, iconPath;
+        final int price, reqLevel, reqKills;
+        Texture icon;
+
+        Item(String id, String name, int price, String iconPath, int reqLevel, int reqKills) {
+            this.id = id;
+            this.name = name;
+            this.price = price;
+            this.iconPath = iconPath;
+            this.reqLevel = reqLevel;
+            this.reqKills = reqKills;
+        }
+
+        boolean comingSoon() { return id == null; }
+
+        boolean unlocked(QuestState st) {
+            if (comingSoon()) return false;
+            int lv = st.stats != null ? st.stats.level : 1;
+            return lv >= reqLevel && st.enemiesDefeated >= reqKills;
+        }
+
+        String unlockHint() {
+            if (comingSoon()) return Lang.t("shop.soon");
+            StringBuilder sb = new StringBuilder(Lang.t("shop.req_prefix"));
+            if (reqLevel > 1) sb.append("LV ").append(reqLevel);
+            if (reqLevel > 1 && reqKills > 0) sb.append(" & ");
+            if (reqKills > 0) sb.append(reqKills).append(" ").append(Lang.t("shop.kills"));
+            return sb.toString();
+        }
+
         int sellPrice() { return Math.max(1, price / 2); }
     }
 
@@ -51,11 +78,14 @@ public class ShopView implements Disposable {
     private float leoTime = 0f;
 
     private final Image selector, noteIcon, knob;
-    private final Label nameL, priceL, ownedL, qtyL, coinsL, totalL, msgL, buyL, sellL;
+    private final Image[] slotIcons = new Image[8];
+    private final Label[] slotPrices = new Label[8];
+    private final Label[] slotLocks = new Label[8];
+    private final Label nameL, priceL, ownedL, qtyL, coinsL, totalL, msgL, buyL, sellL, pageL;
     private final Texture texKnobBuy, texKnobSell;
     private final float[] slotX = new float[8], slotTopY = new float[8];
 
-    private int selected = 0, qty = 1;
+    private int page = 0, selected = 0, qty = 1;
     private boolean buyMode = true;
 
     private static float Y(float top, float h) { return DH - top - h; }
@@ -80,11 +110,22 @@ public class ShopView implements Disposable {
         this.state = state; this.inv = inv; this.onExit = onExit;
         sfxCoin = Gdx.audio.newSound(Gdx.files.internal("ui/story/sfx_coin.wav"));
 
-        // the game's own item art (dungeon/items/*.png); the other slots are locked placeholders
-        items.add(new Item("itak", "Itak", 100, "dungeon/items/itak.png"));
-        items.add(new Item("sibat", "Sibat", 150, "dungeon/items/sibat.png"));
-        items.add(new Item("yellow_potion", "Yellow Potion", 30, "dungeon/items/yellow_potion.png"));
-        while (items.size < 8) items.add(new Item(null, "Coming soon", 0, null));
+        // Starter items (unlocked from the beginning)
+        items.add(new Item("Itak", "Itak", 100, "dungeon/items/itak.png", 1, 0));
+        items.add(new Item("Sibat", "Sibat", 150, "dungeon/items/sibat.png", 1, 0));
+        items.add(new Item("Yellow Potion", "Yellow Potion", 30, "dungeon/items/yellow_potion.png", 1, 0));
+        // Gradually unlocked by leveling up and defeating enemies
+        items.add(new Item("SkyFlakes", "SkyFlakes", 20, "dungeon/items/skyflakes.png", 1, 1));
+        items.add(new Item("Buns", "Buns", 25, "dungeon/items/buns.png", 2, 0));
+        items.add(new Item("Red Potion", "Red Potion", 50, "dungeon/items/potion_red.png", 2, 2));
+        items.add(new Item("Kape", "Kape", 35, "dungeon/items/kape.png", 1, 3));
+        items.add(new Item("Balisong", "Balisong", 180, "dungeon/items/balisong.png", 2, 3));
+        items.add(new Item("Siopao", "Siopao", 45, "dungeon/items/siopao.png", 3, 0));
+        items.add(new Item("Green Potion", "Green Potion", 65, "dungeon/items/potion_green.png", 3, 5));
+        items.add(new Item("Balot", "Balot", 60, "dungeon/items/balot.png", 1, 6));
+        items.add(new Item("Kalis", "Kalis", 250, "dungeon/items/kalis.png", 3, 6));
+        items.add(new Item("Kampilan", "Kampilan", 350, "dungeon/items/kampilan.png", 4, 10));
+        while (items.size < 16) items.add(new Item(null, "Coming soon", 0, null, 99, 999));
         for (Item it : items) if (it.iconPath != null) it.icon = tex(it.iconPath, true);
 
         Label.LabelStyle ink = new Label.LabelStyle(font, new Color(0.20f, 0.11f, 0.05f, 1f));
@@ -109,9 +150,27 @@ public class ShopView implements Disposable {
         view.addActor(leo);
         view.addActor(img(tex("ui/story/shop_cart_front.png", false), 0, 0, DW, DH));   // same 1080x720 canvas as the bg
 
-        // ---------- board with 8 slots ----------
+        // ---------- board with 8 slots (paginated) ----------
         view.addActor(img(tex("ui/story/shop_board.png", false), 545, 45, 403, 250));
         view.addActor(label(Lang.t("shop.title"), white, 34f, 545, 50, 403, 40, Align.center));
+
+        Label prevPage = label("<", gold, 28f, 560, 52, 36, 36, Align.center);
+        prevPage.setTouchable(Touchable.enabled);
+        prevPage.addListener(new ClickListener() {
+            @Override public void clicked(InputEvent e, float x, float y) { turnPage(-1); }
+        });
+        view.addActor(prevPage);
+
+        Label nextPage = label(">", gold, 28f, 898, 52, 36, 36, Align.center);
+        nextPage.setTouchable(Touchable.enabled);
+        nextPage.addListener(new ClickListener() {
+            @Override public void clicked(InputEvent e, float x, float y) { turnPage(+1); }
+        });
+        view.addActor(nextPage);
+
+        pageL = label("1/2", white, 16f, 845, 56, 52, 28, Align.right);
+        view.addActor(pageL);
+
         Texture slotTex = tex("ui/story/shop_slot.png", false);
         for (int i = 0; i < 8; i++) {
             final int idx = i;
@@ -122,15 +181,19 @@ public class ShopView implements Disposable {
                 @Override public void clicked(InputEvent e, float x, float y) { select(idx); }
             });
             view.addActor(slot);
-            Item it = items.get(i);
-            if (it.icon != null) {
-                float k = Math.min(40f / it.icon.getWidth(), 40f / it.icon.getHeight());
-                float iw = it.icon.getWidth() * k, ih = it.icon.getHeight() * k;
-                Image ic = img(it.icon, cx - iw / 2f, cy - ih / 2f, iw, ih); ic.setTouchable(Touchable.disabled); view.addActor(ic);
-                view.addActor(label("\u20B1" + it.price, gold, 18f, cx - 35, cy + 34, 70, 22, Align.center));
-            } else {
-                view.addActor(label("?", white, 24f, cx - 32, cy - 32, 64, 64, Align.center));
-            }
+
+            Image ic = img(black, cx - 20, cy - 20, 40, 40);
+            ic.setTouchable(Touchable.disabled);
+            slotIcons[i] = ic;
+            view.addActor(ic);
+
+            Label pr = label("", gold, 18f, cx - 35, cy + 34, 70, 22, Align.center);
+            slotPrices[i] = pr;
+            view.addActor(pr);
+
+            Label lk = label("?", white, 24f, cx - 32, cy - 32, 64, 64, Align.center);
+            slotLocks[i] = lk;
+            view.addActor(lk);
         }
         selector = img(tex("ui/story/shop_slot_sel.png", false), 0, 0, 64, 64);
         selector.setTouchable(Touchable.disabled);
@@ -224,6 +287,15 @@ public class ShopView implements Disposable {
     }
     public void hide() { root.setVisible(false); }
 
+    private Item currentItem() { return items.get(page * 8 + selected); }
+
+    private void turnPage(int d) {
+        int pages = Math.max(1, (items.size + 7) / 8);
+        page = (page + d + pages) % pages;
+        qty = 1;
+        refresh();
+    }
+
     private void select(int idx) { selected = idx; qty = 1; refresh(); }
 
     private void setMode(boolean buy) {
@@ -235,11 +307,11 @@ public class ShopView implements Disposable {
         refresh();
     }
 
-    private void reset() { setMode(true); select(0); }
+    private void reset() { page = 0; setMode(true); select(0); }
 
     private void changeQty(int d) {
-        Item it = items.get(selected);
-        if (it.locked()) return;
+        Item it = currentItem();
+        if (!it.unlocked(state)) return;
         int max = buyMode ? 99 : Math.max(1, inv.getCount(it.id));
         qty = Math.max(1, Math.min(max, qty + d));
         refresh();
@@ -248,8 +320,8 @@ public class ShopView implements Disposable {
     private int unit(Item it) { return buyMode ? it.price : it.sellPrice(); }
 
     private void confirm() {
-        Item it = items.get(selected);
-        if (it.locked()) { say(Lang.t("shop.soon")); return; }
+        Item it = currentItem();
+        if (!it.unlocked(state)) { say(it.unlockHint()); return; }
         int total = unit(it) * qty;
         if (buyMode) {
             if (state.coins < total) { say(Lang.t("shop.nomoney")); return; }
@@ -269,18 +341,49 @@ public class ShopView implements Disposable {
     }
 
     private void refresh() {
-        Item it = items.get(selected);
+        int pages = Math.max(1, (items.size + 7) / 8);
+        pageL.setText((page + 1) + "/" + pages);
+        for (int i = 0; i < 8; i++) {
+            Item slotIt = items.get(page * 8 + i);
+            float cx = 615 + (i % 4) * 87, cy = 128 + (i / 4) * 90;
+            boolean unl = slotIt.unlocked(state);
+            if (slotIt.icon != null) {
+                float k = Math.min(40f / slotIt.icon.getWidth(), 40f / slotIt.icon.getHeight());
+                float iw = slotIt.icon.getWidth() * k, ih = slotIt.icon.getHeight() * k;
+                slotIcons[i].setDrawable(new TextureRegionDrawable(new TextureRegion(slotIt.icon)));
+                slotIcons[i].setBounds(cx - iw / 2f, Y(cy - ih / 2f, ih), iw, ih);
+                slotIcons[i].setColor(1f, 1f, 1f, unl ? 1f : 0.30f);
+                slotIcons[i].setVisible(true);
+                slotPrices[i].setText(unl ? ("\u20B1" + slotIt.price) : "LOCK");
+                slotPrices[i].setColor(unl ? new Color(1f, 0.82f, 0.30f, 1f) : new Color(0.85f, 0.45f, 0.40f, 1f));
+                slotLocks[i].setVisible(!unl);
+                slotLocks[i].setText("?");
+            } else {
+                slotIcons[i].setVisible(false);
+                slotPrices[i].setText("");
+                slotLocks[i].setVisible(true);
+                slotLocks[i].setText("?");
+            }
+        }
+
+        Item it = currentItem();
+        boolean unl = it.unlocked(state);
         selector.setPosition(slotX[selected], Y(slotTopY[selected], 64));
         if (it.icon != null) {
             float k = Math.min(52f / it.icon.getWidth(), 52f / it.icon.getHeight());
             noteIcon.setDrawable(new TextureRegionDrawable(new TextureRegion(it.icon)));
             noteIcon.setSize(it.icon.getWidth() * k, it.icon.getHeight() * k);
             noteIcon.setPosition(628, Y(362, noteIcon.getHeight()));
+            noteIcon.setColor(1f, 1f, 1f, unl ? 1f : 0.45f);
             noteIcon.setVisible(true);
         } else noteIcon.setVisible(false);
         nameL.setText(it.name);
-        if (it.locked()) { priceL.setText(""); ownedL.setText(""); qtyL.setText(""); totalL.setText(Lang.t("shop.total").replace("\u20B1", "") + "-"); }
-        else {
+        if (!unl) {
+            priceL.setText(it.comingSoon() ? "" : it.unlockHint());
+            ownedL.setText(it.comingSoon() ? "" : "Locked");
+            qtyL.setText("");
+            totalL.setText(Lang.t("shop.total").replace("\u20B1", "") + "-");
+        } else {
             priceL.setText("\u20B1" + unit(it) + (buyMode ? "" : Lang.t("shop.sell")));
             ownedL.setText("(" + inv.getCount(it.id) + Lang.t("shop.owned") + ")");
             qtyL.setText("x " + qty);

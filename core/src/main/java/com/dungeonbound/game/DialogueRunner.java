@@ -54,6 +54,7 @@ public class DialogueRunner implements Disposable {
     private static class Step {
         Type type; Speaker speaker; String text, label, hint, def; int maxLen;
         Runnable action; BooleanSupplier cond; Array<Option> options; Consumer<String> onInput;
+        float timeout, waited; Speaker remindWho; String remindText;   // WAIT steps that repeat a reminder
     }
 
     private final Array<Step> steps = new Array<>();
@@ -72,6 +73,7 @@ public class DialogueRunner implements Disposable {
     public static Option opt(String text, Speaker replyWho, String replyText) {
         return new Option(text, new Reply(replyWho, replyText), null, null); }
     public static Option optGoto(String text, String label) { return new Option(text, null, label, null); }
+    public static Option optGotoRun(String text, String label, Runnable run) { return new Option(text, null, label, run); }
     public static Option optRun(String text, Runnable run) { return new Option(text, null, null, run); }
     /** Runs something AND gets a spoken reply (e.g. the difficulty choice, with a different answer for each). */
     public static Option optRunReply(String text, Runnable run, Speaker replyWho, String replyText) {
@@ -87,6 +89,14 @@ public class DialogueRunner implements Disposable {
 
     public DialogueRunner waitUntil(BooleanSupplier cond) {
         Step s = new Step(); s.type = Type.WAIT; s.cond = cond; steps.add(s); return this; }
+
+    /**
+     * Like waitUntil, but if the player has not done it after `seconds`, `who` says `reminder` and the wait starts again
+     * (repeats until cond is true). The world keeps running during the wait; only the reminder pauses it while it is shown.
+     */
+    public DialogueRunner waitUntil(BooleanSupplier cond, float seconds, Speaker who, String reminder) {
+        Step s = new Step(); s.type = Type.WAIT; s.cond = cond;
+        s.timeout = seconds; s.remindWho = who; s.remindText = reminder; steps.add(s); return this; }
 
     public DialogueRunner label(String name) {
         Step s = new Step(); s.type = Type.LABEL; s.label = name; labels.put(name, steps.size); steps.add(s); return this; }
@@ -267,6 +277,22 @@ public class DialogueRunner implements Disposable {
     public boolean isRunning() { return running; }
     public boolean isBoxVisible() { return running && (boxGroup.isVisible() || optionsGroup.isVisible()); }
 
+    public void clear() {
+        steps.clear();
+        labels.clear();
+        pendingReply.clear();
+        running = false;
+        current = null;
+        hideAll();
+    }
+
+    public void stopNow() {
+        running = false;
+        current = null;
+        pendingReply.clear();
+        hideAll();
+    }
+
     /** Starts the conversation at a label (e.g. "intro" or "hint"). */
     public void startAt(String label) {
         if (running || !labels.containsKey(label)) return;
@@ -328,7 +354,7 @@ public class DialogueRunner implements Disposable {
                 case JUMP:  pc = labels.get(s.label) - 1; continue;
                 case ACTION: s.action.run(); continue;
                 case STOP:  running = false; hideAll(); current = null; return;
-                case WAIT:  current = s; hideAll(); return;
+                case WAIT:  current = s; s.waited = 0f; hideAll(); return;
                 case LINE:  showLine(s.speaker, s.text); current = s; return;
                 case INPUT: beginInput(s); current = s; return;
                 case OPTIONS:
@@ -409,7 +435,16 @@ public class DialogueRunner implements Disposable {
         anim += delta;
 
         if (current.type == Type.WAIT) {
-            if (current.cond.getAsBoolean()) advance();
+            if (current.cond.getAsBoolean()) { advance(); return; }
+            if (current.timeout > 0f) {
+                current.waited += delta;
+                if (current.waited >= current.timeout) {
+                    current.waited = 0f;
+                    pendingReply.add(new Reply(current.remindWho, current.remindText));
+                    pc--;          // after the reminder, advance() comes back to this same wait
+                    advance();
+                }
+            }
             return;
         }
         if (current.type == Type.OPTIONS) {

@@ -8,6 +8,7 @@ public class QuestState {
     public boolean named = false;                   // true once the player typed a name (the tab shows "???" before that)
     public String difficulty = "Beginner";          // set by the Guide's difficulty question (not used by gameplay yet)
     public int coins = 0;                           // pesos
+    public int enemiesDefeated = 0;                 // total enemies defeated (used for progressive shop unlocks)
 
     public boolean questReceived = false;           // Guide gave the quest
     public boolean questSeen = false;               // player opened the Quest panel at least once

@@ -23,6 +23,15 @@ public class DungeonBound extends Game {
         FULLSCREEN, WINDOWED
     }
 
+    public enum ControlScheme {
+        WASD("WASD + Space"),
+        ARROWS("Arrow Keys + Mouse"),
+        TOUCH("Touch / Joystick");
+
+        public final String label;
+        ControlScheme(String label) { this.label = label; }
+    }
+
     public static final int[][] WINDOW_RESOLUTIONS = {
             {960, 540},
             {1280, 720},
@@ -34,6 +43,8 @@ public class DungeonBound extends Game {
     private static final String PREF_DISPLAY_MODE = "display_mode";
     private static final String PREF_RES_INDEX = "window_res_index";
     private static final String PREF_VSYNC = "vsync";
+    private static final String PREF_CONTROLS = "control_scheme";
+    private static final String PREF_TUTORIAL_REPLAY = "tutorial_replay";
     private static final String WIKI_ATLAS = "wiki/wiki.atlas";
     private static final String WIKI_BG = "wiki/background.png";
     private static final String WIKI_HEADER = "wiki/header.png";
@@ -130,6 +141,36 @@ public class DungeonBound extends Game {
         Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
         prefs.putString(PREF_LANG, lang == Lang.EN ? "EN" : "TL");
         prefs.flush();
+    }
+
+    public static ControlScheme getControlSchemePref() {
+        Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+        String raw = prefs.getString(PREF_CONTROLS, ControlScheme.WASD.name());
+        try {
+            return ControlScheme.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            return ControlScheme.WASD;
+        }
+    }
+
+    public static void setControlSchemePref(ControlScheme scheme) {
+        Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+        prefs.putString(PREF_CONTROLS, scheme.name());
+        prefs.flush();
+    }
+
+    public static void requestTutorialReplay() {
+        Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+        prefs.putBoolean(PREF_TUTORIAL_REPLAY, true);
+        prefs.flush();
+    }
+
+    public static boolean consumeTutorialReplay() {
+        Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+        if (!prefs.getBoolean(PREF_TUTORIAL_REPLAY, false)) return false;
+        prefs.putBoolean(PREF_TUTORIAL_REPLAY, false);
+        prefs.flush();
+        return true;
     }
 
     private Preferences prefs() {

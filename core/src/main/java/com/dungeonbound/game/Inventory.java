@@ -55,7 +55,7 @@ public class Inventory implements Disposable {
         final String name;
         final String description;
         final Category category;
-        final int count;
+        int count;
         final Texture texture;
 
         Item(String name, String description, Category category, int count, String file) {
@@ -104,6 +104,18 @@ public class Inventory implements Disposable {
         items.add(new Item("Yellow Potion", "A bottle of yellow potion.", Category.POTIONS, 1, "dungeon/items/yellow_potion.png"));
         items.add(new Item("Itak", "A Filipino bolo knife.", Category.WEAPONS, 1, "dungeon/items/itak.png"));
         items.add(new Item("Sibat", "A Filipino spear.", Category.WEAPONS, 1, "dungeon/items/sibat.png"));
+
+        // Unlockable / shop items (hidden until owned)
+        items.add(new Item("SkyFlakes", "Crispy crackers for quick energy.", Category.FOODS, 0, "dungeon/items/skyflakes.png"));
+        items.add(new Item("Buns", "Soft warm bread rolls.", Category.FOODS, 0, "dungeon/items/buns.png"));
+        items.add(new Item("Kape", "Strong brewed coffee to stay sharp.", Category.FOODS, 0, "dungeon/items/kape.png"));
+        items.add(new Item("Siopao", "Steamed bun with savory filling.", Category.FOODS, 0, "dungeon/items/siopao.png"));
+        items.add(new Item("Balot", "Rich street delicacy for stamina.", Category.FOODS, 0, "dungeon/items/balot.png"));
+        items.add(new Item("Red Potion", "Restores health in battle.", Category.POTIONS, 0, "dungeon/items/potion_red.png"));
+        items.add(new Item("Green Potion", "Restores mana and vitality.", Category.POTIONS, 0, "dungeon/items/potion_green.png"));
+        items.add(new Item("Balisong", "Fast folding butterfly blade.", Category.WEAPONS, 0, "dungeon/items/balisong.png"));
+        items.add(new Item("Kalis", "Wavy-edged Moro sword.", Category.WEAPONS, 0, "dungeon/items/kalis.png"));
+        items.add(new Item("Kampilan", "Heavy traditional warrior sword.", Category.WEAPONS, 0, "dungeon/items/kampilan.png"));
         rebuildVisible();
     }
 
@@ -229,7 +241,7 @@ public class Inventory implements Disposable {
     private void rebuildVisible() {
         visible.clear();
         for (Item it : items) {
-            if (tab == Category.ALL || it.category == tab) visible.add(it);
+            if (it.count > 0 && (tab == Category.ALL || it.category == tab)) visible.add(it);
         }
     }
 
@@ -245,34 +257,41 @@ public class Inventory implements Disposable {
         }
     }
 
-        /** Returns the count of the item with the given id (name). */
-    public int getCount(String id) {
+    private Item findItem(String id) {
+        if (id == null) return null;
+        String normalized = id.replace('_', ' ');
         for (Item it : items) {
-            if (it.name.equals(id)) {
-                return it.count;
+            if (it.name.equalsIgnoreCase(id) || it.name.equalsIgnoreCase(normalized)) {
+                return it;
             }
         }
-        return 0;
+        return null;
+    }
+
+    /** Returns the count of the item with the given id (name or snake_case id). */
+    public int getCount(String id) {
+        Item it = findItem(id);
+        return it != null ? it.count : 0;
     }
 
     /** Adds the given quantity to the item with the specified id. */
     public void addItem(String id, int qty) {
-        for (Item it : items) {
-            if (it.name.equals(id)) {
-                it.count += qty;
-                return;
-            }
+        if (qty <= 0) return;
+        Item it = findItem(id);
+        if (it != null) {
+            it.count += qty;
+            rebuildVisible();
         }
-        // If not found, optionally create a new item (simplified: do nothing)
     }
 
     /** Removes the given quantity from the item with the specified id. Returns true if successful. */
     public boolean removeItem(String id, int qty) {
-        for (Item it : items) {
-            if (it.name.equals(id) && it.count >= qty) {
-                it.count -= qty;
-                return true;
-            }
+        if (qty <= 0) return false;
+        Item it = findItem(id);
+        if (it != null && it.count >= qty) {
+            it.count -= qty;
+            rebuildVisible();
+            return true;
         }
         return false;
     }
