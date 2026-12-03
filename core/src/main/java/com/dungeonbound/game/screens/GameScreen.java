@@ -981,10 +981,13 @@ public class GameScreen implements Screen {
 
     /** Smallest zoom at which the camera view fits inside the bounds (the tutorial never zooms out past this; 0 = no limit). */
     private float fitZoom() {
-        if (!inTutorialMap) return 0f;
-        float[] b = cameraBounds();
-        return Math.max(worldViewport.getWorldWidth() / (b[2] - b[0]), worldViewport.getWorldHeight() / (b[3] - b[1]));
-    }
+    float[] b = cameraBounds();
+
+    return Math.max(
+        worldViewport.getWorldWidth() / (b[2] - b[0]),
+        worldViewport.getWorldHeight() / (b[3] - b[1])
+    );
+}
 
     private void setZoom(float value) {
         float fit = fitZoom();
