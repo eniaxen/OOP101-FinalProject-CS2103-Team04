@@ -1060,6 +1060,7 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
 
     public void onEnemyKilled(String enemyType) {
         state.enemiesDefeated++;
+        state.onEnemyDefeatedForQuests();
         stats.onEnemyKilled();
         boolean isTiyanak = enemyType == null || "tiyanak".equalsIgnoreCase(enemyType);
         if (isTiyanak) {
