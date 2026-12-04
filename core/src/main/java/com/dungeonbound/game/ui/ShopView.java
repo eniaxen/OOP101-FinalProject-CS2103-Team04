@@ -94,7 +94,23 @@ public class ShopView implements Disposable {
     private static float Y(float top, float h) { return DH - top - h; }
 
     private Texture tex(String path, boolean nearest) {
-        Texture t = new Texture(Gdx.files.internal(path));
+        // Try given path, then common alternates (case / dungeon/items).
+        com.badlogic.gdx.files.FileHandle fh = Gdx.files.internal(path);
+        if (!fh.exists()) {
+            String alt = path.replace("items/", "dungeon/items/");
+            if (Gdx.files.internal(alt).exists()) fh = Gdx.files.internal(alt);
+            else {
+                // try capitalized filename: items/itak.png -> items/Itak.png
+                int slash = path.lastIndexOf('/');
+                if (slash >= 0 && slash + 1 < path.length()) {
+                    String cap = path.substring(0, slash + 1)
+                            + Character.toUpperCase(path.charAt(slash + 1))
+                            + path.substring(slash + 2);
+                    if (Gdx.files.internal(cap).exists()) fh = Gdx.files.internal(cap);
+                }
+            }
+        }
+        Texture t = new Texture(fh);
         Texture.TextureFilter f = nearest ? Texture.TextureFilter.Nearest : Texture.TextureFilter.Linear;
         t.setFilter(f, f);
         textures.add(t); return t;
@@ -154,7 +170,9 @@ public class ShopView implements Disposable {
         view.addActor(img(tex("ui/story/shop_cart_front.png", false), 0, 0, DW, DH));   // same 1080x720 canvas as the bg
 
         // ---------- board with 8 slots (paginated) ----------
-        view.addActor(img(tex("ui/story/shop_board.png", false), 545, 45, 403, 250));
+        Image boardBg = img(tex("ui/story/shop_board.png", false), 545, 45, 403, 250);
+        boardBg.setTouchable(Touchable.disabled); // don't steal clicks from slots
+        view.addActor(boardBg);
         view.addActor(label(Lang.t("shop.title"), white, 34f, 545, 50, 403, 40, Align.center));
 
         Label prevPage = label("<", gold, 28f, 560, 52, 36, 36, Align.center);
@@ -180,6 +198,7 @@ public class ShopView implements Disposable {
             float cx = 615 + (i % 4) * 87, cy = 128 + (i / 4) * 90;
             slotX[i] = cx - 32; slotTopY[i] = cy - 32;
             Image slot = img(slotTex, cx - 32, cy - 32, 64, 64);
+            slot.setTouchable(Touchable.enabled);
             slot.addListener(new ClickListener() {
                 @Override public void clicked(InputEvent e, float x, float y) { select(idx); }
             });
@@ -203,6 +222,8 @@ public class ShopView implements Disposable {
         view.addActor(selector);
 
         controls.setSize(DW, DH);
+        // Only child buttons receive clicks — empty area must NOT block the item board underneath.
+        controls.setTouchable(Touchable.childrenOnly);
         view.addActor(controls);
         // ---------- note (details + quantity) ----------
         controls.addActor(img(tex("ui/story/shop_note.png", false), 603, 318, 282, 292));
@@ -287,6 +308,25 @@ public class ShopView implements Disposable {
         if (!root.isVisible()) return;
         leoTime += dt;
         leo.setScaleY(1f + 0.012f * (float) Math.sin(leoTime * 2.2f));
+        // Keyboard fallback (in case clicks miss because of UI layering):
+        // 1-8 select slot, LEFT/RIGHT page, ENTER/SPACE confirm, +/- qty
+        if (controls.isVisible()) {
+            for (int i = 0; i < 8; i++) {
+                if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.NUM_1 + i)
+                        || Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.NUMPAD_1 + i)) {
+                    select(i);
+                }
+            }
+            if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.LEFT)) turnPage(-1);
+            if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.RIGHT)) turnPage(+1);
+            if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.PLUS)
+                    || Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.EQUALS)
+                    || Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.NUMPAD_ADD)) changeQty(+1);
+            if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.MINUS)
+                    || Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.NUMPAD_SUBTRACT)) changeQty(-1);
+            if (Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.ENTER)
+                    || Gdx.input.isKeyJustPressed(com.badlogic.gdx.Input.Keys.SPACE)) confirm();
+        }
     }
     public void hide() { root.setVisible(false); }
 
@@ -329,6 +369,7 @@ public class ShopView implements Disposable {
         if (buyMode) {
             if (state.coins < total) { say(Lang.t("shop.nomoney")); return; }
             state.coins -= total; inv.addItem(it.id, qty);
+            state.onShopPurchase();
             sfxCoin.play(0.8f); say(Lang.t("shop.bought") + it.name + " x" + qty);
         } else {
             if (!inv.removeItem(it.id, qty)) { say(Lang.t("shop.noitem") + it.name); return; }

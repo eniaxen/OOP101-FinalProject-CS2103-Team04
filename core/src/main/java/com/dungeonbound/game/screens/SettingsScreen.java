@@ -170,6 +170,36 @@ public final class SettingsScreen extends ScreenAdapter {
         @Override void activate() { game.setLanguage(lang); }
     }
 
+    /** One difficulty option drawn as a radio-style toggle (checked when active). */
+    private final class DiffRow extends Row {
+        private final String modeKey;   // "Beginner" | "Intermediate" | "Hardcore"
+        private final String labelTl;
+        private final String labelEn;
+        DiffRow(String modeKey, String labelTl, String labelEn) {
+            this.modeKey = modeKey;
+            this.labelTl = labelTl;
+            this.labelEn = labelEn;
+        }
+        @Override String label() { return text(labelTl, labelEn); }
+        @Override boolean checked() {
+            String cur = pendingDiff != null ? pendingDiff
+                    : (stagedDiff != null ? stagedDiff : DungeonBound.getDifficultyPref());
+            return modeKey.equalsIgnoreCase(cur);
+        }
+        @Override void activate() {
+            String current = DungeonBound.getDifficultyPref();
+            if (modeKey.equalsIgnoreCase(current)) {
+                showToast(text("Pareho pa rin ang hirap", "Difficulty unchanged"));
+                return;
+            }
+            // Open confirm dialog (changing difficulty resets the run)
+            pendingDiff = modeKey;
+            stagedDiff = modeKey;
+            confirmSel = 1;
+            AudioManager.getInstance().playSettingsClick();
+        }
+    }
+
     private void buildRows() {
         // 0: Account
         List<Row> acc = new ArrayList<>();
@@ -180,32 +210,10 @@ public final class SettingsScreen extends ScreenAdapter {
 
         // 1: Gameplay Layout (control scheme, key bindings, tutorial)
         List<Row> gp = new ArrayList<>();
-        gp.add(new Row() {
-            @Override String label() { return text("Antas ng Hirap", "Difficulty Mode"); }
-            @Override String value() {
-                String shown = pendingDiff != null ? pendingDiff
-                    : (stagedDiff != null ? stagedDiff : DungeonBound.getDifficultyPref());
-                return "<  " + difficultyLabel(shown) + "  >";
-            }
-            @Override void adjust(int dir) {
-                String cur = stagedDiff != null ? stagedDiff : DungeonBound.getDifficultyPref();
-                String[] modes = {"Beginner", "Intermediate", "Hardcore"};
-                int idx = 1;
-                for (int i = 0; i < modes.length; i++) if (modes[i].equalsIgnoreCase(cur)) idx = i;
-                stagedDiff = modes[(idx + dir + modes.length) % modes.length];
-                AudioManager.getInstance().playSettingsClick();
-            }
-            @Override void activate() {
-                String chosen = stagedDiff != null ? stagedDiff : DungeonBound.getDifficultyPref();
-                if (chosen.equalsIgnoreCase(DungeonBound.getDifficultyPref())) {
-                    showToast(text("Pareho pa rin ang hirap", "Difficulty unchanged"));
-                    return;
-                }
-                pendingDiff = chosen;
-                confirmSel = 1;
-                AudioManager.getInstance().playSettingsClick();
-            }
-        });
+        // Difficulty as radio-style toggles (Easy / Normal / Hard) — same UX as Language / Fullscreen
+        gp.add(new DiffRow("Beginner", "MADALI (Easy)", "EASY"));
+        gp.add(new DiffRow("Intermediate", "NORMAL", "NORMAL"));
+        gp.add(new DiffRow("Hardcore", "MAHIRAP (Hard)", "HARD"));
         gp.add(new Row() {
             @Override String label() { return text("Kontrol sa Laro", "Control Mode"); }
             @Override String value() { return DungeonBound.getControlSchemePref().label; }
@@ -267,9 +275,7 @@ public final class SettingsScreen extends ScreenAdapter {
         });
         dp.add(new Row() {
             @Override String label() { return "VSync"; }
-            @Override String value() {
-                return game.isVsyncEnabled() ? text("Naka-on", "On") : text("Naka-off", "Off");
-            }
+            @Override boolean checked() { return game.isVsyncEnabled(); }
             @Override void adjust(int dir) { game.toggleVsync(); }
             @Override void activate() { game.toggleVsync(); }
         });
@@ -299,12 +305,13 @@ public final class SettingsScreen extends ScreenAdapter {
             pendingDiff = null;
             stagedDiff = null;
             AudioManager.getInstance().playSettingsClick();
-            showToast(text("Hirap: " + difficultyLabel(chosen) + " — nire-reset...",
-                           "Difficulty: " + difficultyLabel(chosen) + " — resetting..."));
+            showToast(text("Hirap: " + difficultyLabel(chosen) + " - nire-reset...",
+                           "Difficulty: " + difficultyLabel(chosen) + " - resetting..."));
             onBack.run();
         } else {
             // Kanselahin — walang binago
             pendingDiff = null;
+            stagedDiff = null;
             AudioManager.getInstance().playSettingsClick();
         }
     }
@@ -410,6 +417,7 @@ public final class SettingsScreen extends ScreenAdapter {
                 }
                 if (isBack(k)) {
                     pendingDiff = null;
+                    stagedDiff = null;
                     return true;
                 }
                 return true;
@@ -500,6 +508,7 @@ public final class SettingsScreen extends ScreenAdapter {
                     confirmSel = 0; applyConfirm();
                 } else if (p.x >= bx1 && p.x < bx1 + bw && p.y >= bby && p.y < bby + bh) {
                     pendingDiff = null;
+                    stagedDiff = null;
                 }
                 return true;
             }
@@ -709,15 +718,19 @@ public final class SettingsScreen extends ScreenAdapter {
 
             float s = r.slider();
             String v = r.value();
-            int reserved = s >= 0f ? (ROW_X + ROW_W - TRACK_X + 8) : (v.isEmpty() ? 18 : 8 + v.length() * 7);
+            boolean hasToggle = (s < 0f && v.isEmpty()); // boolean rows use checked() as a switch
+            int reserved = s >= 0f ? (ROW_X + ROW_W - TRACK_X + 8)
+                    : (hasToggle ? 40 : (v.isEmpty() ? 18 : 8 + v.length() * 7));
             ui.text(ui.body, clip(r.label(), ROW_W - reserved - 12), ROW_X + 8, textY, on ? Ui.GOLD : Ui.CREAM);
             if (s >= 0f) {
                 drawSlider(y, s, on);
                 ui.textRight(ui.body, v, ROW_X + ROW_W - 8, textY, on ? Ui.GOLD : Ui.SUB);
             } else if (!v.isEmpty()) {
                 ui.textRight(ui.body, v, ROW_X + ROW_W - 8, textY, on ? Ui.GOLD : Ui.SUB);
+            } else if (hasToggle) {
+                // Proper on/off switch indicator (visible whether checked or not)
+                drawToggle(y, r.checked(), on);
             }
-            if (r.checked()) ui.rect(ROW_X + ROW_W - 16, y + (ROW_H - 8) / 2, 8, 8, Ui.GOLD);
         }
 
         if (toastTimer > 0f) ui.text(ui.body, clip(toast, PW - 36), ROW_X, panelBottom - 2, Ui.GOLD);
@@ -737,6 +750,25 @@ public final class SettingsScreen extends ScreenAdapter {
         ui.rect(TRACK_X, ty, TRACK_W, 3, Ui.BG);
         ui.rect(TRACK_X, ty, fill, 3, Ui.GOLD);
         ui.rect(TRACK_X + fill - 2, ty - 3, 4, 10, on ? Ui.CREAM : Ui.EDGE); // knob
+    }
+
+    /** Compact on/off switch drawn on the right of a settings row. */
+    private void drawToggle(int rowY, boolean checked, boolean selected) {
+        int tw = 28, th = 12;
+        int tx = ROW_X + ROW_W - tw - 8;
+        int ty = rowY + (ROW_H - th) / 2;
+        // track
+        ui.rect(tx, ty, tw, th, checked ? Ui.GOLD : Ui.BG);
+        // border
+        ui.rect(tx, ty, tw, 1, Ui.EDGE);
+        ui.rect(tx, ty + th - 1, tw, 1, Ui.EDGE);
+        ui.rect(tx, ty, 1, th, Ui.EDGE);
+        ui.rect(tx + tw - 1, ty, 1, th, Ui.EDGE);
+        // knob
+        int kw = 10, kh = 10;
+        int kx = checked ? (tx + tw - kw - 1) : (tx + 1);
+        int ky = ty + (th - kh) / 2;
+        ui.rect(kx, ky, kw, kh, selected ? Ui.CREAM : (checked ? Ui.CREAM : Ui.SUB));
     }
 
     @Override

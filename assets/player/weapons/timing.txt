@@ -1,0 +1,7 @@
+Frame size: 258x180, 6 frames bawat sheet (horizontal strip). Anchor ng paa: x=129, y=155.
+Duration kada frame (ms):
+itak: 220, 100, 120, 160, 70, 200
+kalis: 200, 130, 130, 60, 90, 180
+balisong: 150, 80, 60, 60, 60, 140
+kampilan: 260, 180, 180, 260, 70, 340
+sibat: 220, 140, 240, 60, 160, 180

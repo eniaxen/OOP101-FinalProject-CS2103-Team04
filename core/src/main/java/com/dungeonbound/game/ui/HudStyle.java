@@ -39,8 +39,12 @@ public final class HudStyle {
         p.size = FONT_BASE;
         p.minFilter = Texture.TextureFilter.Linear;
         p.magFilter = Texture.TextureFilter.Linear;
-        p.characters = FreeTypeFontGenerator.DEFAULT_CHARS + "\u20B1"; // \u20B1 = the peso sign
+        // peso + common punctuation so no tofu boxes in quest/shop/dialogue text
+        p.characters = FreeTypeFontGenerator.DEFAULT_CHARS + " \u20B1—–…•·₱";
         BitmapFont font = gen.generateFont(p);
+        if (font.getData().spaceXadvance < 2f) {
+            font.getData().spaceXadvance = Math.max(FONT_BASE * 0.3f, 6f);
+        }
         gen.dispose();
         return font;
     }

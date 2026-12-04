@@ -139,6 +139,8 @@ public class QuestPanel implements Disposable {
     public void close() { scroll.open = false; }
 
     private void claim() {
+        // Only claim when objectives are fully done (QuestState.canClaim enforces this)
+        if (!state.canClaim()) return;
         if (state.claimReward() > 0) {
             AudioManager.getInstance().playQuestNotif();
             refresh();
@@ -150,20 +152,61 @@ public class QuestPanel implements Disposable {
     private String check(boolean done, String text) { return (done ? "[x] " : "[ ] ") + text; }
 
     private void refresh() {
+        // Newest active quest wins display priority
+        if (state.hunterStarted) {
+            title.setText("Hunter of the Dark");
+            sub.setText("Side Quest");
+            obj1.setText(check(state.hunterKills, "Defeat " + QuestState.HUNTER_KILL_NEED + " enemies"));
+            obj2.setText(check(state.hunterBoss, "Defeat a dungeon boss"));
+            obj3.setText("");
+            reward.setText("Reward: \u20B1" + QuestState.HUNTER_REWARD);
+            reward.setVisible(true); coinIcon.setVisible(true);
+            boolean claimed = state.hunterClaimed;
+            boolean ready = state.canClaim();
+            ((TextureRegionDrawable) claimBtn.getDrawable()).setRegion(new TextureRegion(claimed ? texClaimed : texClaim));
+            claimBtn.setVisible(true);
+            claimBtn.setTouchable((claimed || !ready) ? Touchable.disabled : Touchable.enabled);
+            claimBtn.getColor().a = (claimed || !ready) ? 0.45f : 1f;
+            return;
+        }
+        if (state.merchantStarted) {
+            title.setText("Path of the Merchant");
+            sub.setText("Side Quest");
+            obj1.setText(check(state.merchantBought, "Buy an item from Leo's shop"));
+            obj2.setText(check(state.merchantKills, "Defeat " + QuestState.MERCHANT_KILL_NEED + " enemies"));
+            obj3.setText("");
+            reward.setText("Reward: \u20B1" + QuestState.MERCHANT_REWARD);
+            reward.setVisible(true); coinIcon.setVisible(true);
+            boolean claimed = state.merchantClaimed;
+            boolean ready = state.canClaim();
+            ((TextureRegionDrawable) claimBtn.getDrawable()).setRegion(new TextureRegion(claimed ? texClaimed : texClaim));
+            claimBtn.setVisible(true);
+            claimBtn.setTouchable((claimed || !ready) ? Touchable.disabled : Touchable.enabled);
+            claimBtn.getColor().a = (claimed || !ready) ? 0.45f : 1f;
+            return;
+        }
         if (state.journeyStarted) {                    // 2nd quest: no reward, no claim button
             title.setText("A Journey Without a Guide");
+            sub.setText("Main Quest");
             obj1.setText(check(state.journeyArea, "Explore the next Dungeon Area"));
             obj2.setText(check(state.journeyContinue, "Continue your journey"));
             obj3.setText("");
             reward.setVisible(false); coinIcon.setVisible(false); claimBtn.setVisible(false);
             return;
         }
+        title.setText("A New Beginning");
+        sub.setText("Main Quest");
         obj1.setText(check(state.followedGuide, "Follow the Guide"));
         obj2.setText(check(state.exploredDungeon, "Explore the Dungeon"));
-        obj3.setText(check(state.firstEncounterReady, "Win your first fight"));
+        obj3.setText("");  // first fight is story progress, not a claim requirement
+        reward.setText("Reward: \u20B1" + QuestState.STARTER_REWARD);
+        reward.setVisible(true); coinIcon.setVisible(true);
         boolean claimed = state.rewardClaimed;
+        boolean ready = state.canClaim(); // requires all objectives done
         ((TextureRegionDrawable) claimBtn.getDrawable()).setRegion(new TextureRegion(claimed ? texClaimed : texClaim));
-        claimBtn.setTouchable(claimed ? Touchable.disabled : Touchable.enabled);
+        claimBtn.setVisible(true);
+        claimBtn.setTouchable((claimed || !ready) ? Touchable.disabled : Touchable.enabled);
+        claimBtn.getColor().a = (claimed || !ready) ? 0.45f : 1f;
     }
 
     /** Call every frame: live-updates the panel while it is open and fades the banner with the unroll. */
@@ -172,7 +215,11 @@ public class QuestPanel implements Disposable {
         if (scroll.open) {
             int sig = (state.followedGuide ? 1 : 0) | (state.exploredDungeon ? 2 : 0)
                     | (state.firstEncounterReady ? 4 : 0) | (state.rewardClaimed ? 8 : 0)
-                    | (state.journeyStarted ? 16 : 0) | (state.journeyArea ? 32 : 0) | (state.journeyContinue ? 64 : 0);
+                    | (state.journeyStarted ? 16 : 0) | (state.journeyArea ? 32 : 0) | (state.journeyContinue ? 64 : 0)
+                    | (state.merchantStarted ? 128 : 0) | (state.merchantBought ? 256 : 0)
+                    | (state.merchantKills ? 512 : 0) | (state.merchantClaimed ? 1024 : 0)
+                    | (state.hunterStarted ? 2048 : 0) | (state.hunterKills ? 4096 : 0)
+                    | (state.hunterBoss ? 8192 : 0) | (state.hunterClaimed ? 16384 : 0);
             if (sig != lastSignature) { lastSignature = sig; refresh(); }
         }
     }
