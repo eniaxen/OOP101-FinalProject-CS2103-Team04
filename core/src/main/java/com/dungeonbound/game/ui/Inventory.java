@@ -58,16 +58,103 @@ public class Inventory implements Disposable {
         final Category category;
         int count;
         final Texture texture;
+        boolean equipped;
 
         Item(String name, String description, Category category, int count, String file) {
             this.name = name;
             this.description = description;
             this.category = category;
             this.count = count;
-            this.texture = new Texture(Gdx.files.internal(file));
+            this.texture = loadItemTex(file);
             this.texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest); // crisp pixel art
+            this.equipped = false;
+        }
+
+        private static Texture loadItemTex(String file) {
+            com.badlogic.gdx.files.FileHandle fh = Gdx.files.internal(file);
+            if (!fh.exists()) {
+                String alt = file.replace("items/", "dungeon/items/");
+                if (Gdx.files.internal(alt).exists()) fh = Gdx.files.internal(alt);
+                else {
+                    int slash = file.lastIndexOf('/');
+                    if (slash >= 0 && slash + 1 < file.length()) {
+                        String cap = file.substring(0, slash + 1)
+                                + Character.toUpperCase(file.charAt(slash + 1))
+                                + file.substring(slash + 2);
+                        if (Gdx.files.internal(cap).exists()) fh = Gdx.files.internal(cap);
+                    }
+                }
+            }
+            return new Texture(fh);
         }
     }
+
+    /** Callback so GameScreen can apply HP/MP/weapon effects. */
+    public interface ItemListener {
+        void onConsume(String itemName, int healHp, int healMp);
+        void onEquip(String itemName, int atkBonus);
+        void onUnequip(String itemName);
+    }
+
+    private ItemListener itemListener;
+    private String equippedWeapon = null;
+
+    public void setItemListener(ItemListener listener) {
+        this.itemListener = listener;
+    }
+
+    public String getEquippedWeapon() {
+        return equippedWeapon;
+    }
+
+    /** Attack bonus from the currently equipped weapon (0 if none). */
+    public int getEquippedAtkBonus() {
+        if (equippedWeapon == null) return 0;
+        return weaponBonus(equippedWeapon);
+    }
+
+    private static int weaponBonus(String name) {
+        if (name == null) return 0;
+        switch (name.toLowerCase()) {
+            case "itak": return 4;
+            case "sibat": return 6;
+            case "balisong": return 8;
+            case "kalis": return 12;
+            case "kampilan": return 16;
+            default: return 3;
+        }
+    }
+
+    private static int healHpFor(String name) {
+        switch (name.toLowerCase()) {
+            // Foods (Filipino street food / snacks)
+            case "skyflakes":   return 15;   // light snack
+            case "buns":        return 25;
+            case "siopao":      return 30;
+            case "balot":       return 40;   // rich, big HP
+            case "kape":        return 10;   // mostly MP
+            // Potions
+            case "red potion":    return 50; // strong HP
+            case "green potion":  return 0;  // pure MP
+            case "yellow potion": return 30; // balanced
+            default: return 20;
+        }
+    }
+
+    private static int healMpFor(String name) {
+        switch (name.toLowerCase()) {
+            case "kape":          return 25; // coffee = mana focus
+            case "siopao":        return 10;
+            case "buns":          return 5;
+            case "skyflakes":     return 0;
+            case "balot":         return 0;
+            case "green potion":  return 40; // strong MP
+            case "yellow potion": return 25; // balanced
+            case "red potion":    return 0;
+            default: return 0;
+        }
+    }
+
 
     private final Array<Item> items = new Array<>();    // everything the player carries
     private final Array<Item> visible = new Array<>();  // what the current tab shows
@@ -101,19 +188,19 @@ public class Inventory implements Disposable {
         } else {
             bagIcon = null;
         }
-        // The starting items
-        items.add(new Item("Yellow Potion", "A bottle of yellow potion.", Category.POTIONS, 1, "items/yellow_potion.png"));
-        items.add(new Item("Itak", "A Filipino bolo knife.", Category.WEAPONS, 1, "items/itak.png"));
-        items.add(new Item("Sibat", "A Filipino spear.", Category.WEAPONS, 1, "items/sibat.png"));
+        // Catalog starts empty — items appear only after purchase / rewards
+        items.add(new Item("Yellow Potion", "Balanced tonic. +30 HP, +25 MP.", Category.POTIONS, 0, "items/potion_yellow.png"));
+        items.add(new Item("Itak", "A Filipino bolo knife. Light and reliable.", Category.WEAPONS, 0, "items/itak.png"));
+        items.add(new Item("Sibat", "A Filipino spear. Longer reach in a fight.", Category.WEAPONS, 0, "items/sibat.png"));
 
         // Unlockable / shop items (hidden until owned)
-        items.add(new Item("SkyFlakes", "Crispy crackers for quick energy.", Category.FOODS, 0, "items/skyflakes.png"));
-        items.add(new Item("Buns", "Soft warm bread rolls.", Category.FOODS, 0, "items/buns.png"));
-        items.add(new Item("Kape", "Strong brewed coffee to stay sharp.", Category.FOODS, 0, "items/kape.png"));
-        items.add(new Item("Siopao", "Steamed bun with savory filling.", Category.FOODS, 0, "items/siopao.png"));
-        items.add(new Item("Balot", "Rich street delicacy for stamina.", Category.FOODS, 0, "items/balot.png"));
-        items.add(new Item("Red Potion", "Restores health in battle.", Category.POTIONS, 0, "items/potion_red.png"));
-        items.add(new Item("Green Potion", "Restores mana and vitality.", Category.POTIONS, 0, "items/potion_green.png"));
+        items.add(new Item("SkyFlakes", "Crispy crackers. +15 HP.", Category.FOODS, 0, "items/skyflakes.png"));
+        items.add(new Item("Buns", "Soft warm bread rolls. +25 HP, +5 MP.", Category.FOODS, 0, "items/buns.png"));
+        items.add(new Item("Kape", "Strong coffee. +10 HP, +25 MP.", Category.FOODS, 0, "items/kape.png"));
+        items.add(new Item("Siopao", "Steamed bun with filling. +30 HP, +10 MP.", Category.FOODS, 0, "items/siopao.png"));
+        items.add(new Item("Balot", "Rich street delicacy. +40 HP.", Category.FOODS, 0, "items/balot.png"));
+        items.add(new Item("Red Potion", "Strong health potion. +50 HP.", Category.POTIONS, 0, "items/potion_red.png"));
+        items.add(new Item("Green Potion", "Strong mana potion. +40 MP.", Category.POTIONS, 0, "items/potion_green.png"));
         items.add(new Item("Balisong", "Fast folding butterfly blade.", Category.WEAPONS, 0, "items/balisong.png"));
         items.add(new Item("Kalis", "Wavy-edged Moro sword.", Category.WEAPONS, 0, "items/kalis.png"));
         items.add(new Item("Kampilan", "Heavy traditional warrior sword.", Category.WEAPONS, 0, "items/kampilan.png"));
@@ -132,6 +219,12 @@ public class Inventory implements Disposable {
     /** Opens the item panel (used by the pause menu's "Items" button). */
     public void openPanel() {
         open = true;
+    }
+
+    /** Closes the item panel (e.g. when a consumable animation starts). */
+    public void closePanel() {
+        open = false;
+        selected = -1;
     }
 
     // ------------------------------------------------------------------ layout
@@ -197,6 +290,9 @@ public class Inventory implements Disposable {
         if (open && Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) close();
         if (open && Gdx.input.isKeyJustPressed(Input.Keys.LEFT)) turnPage(-1);
         if (open && Gdx.input.isKeyJustPressed(Input.Keys.RIGHT)) turnPage(1);
+        if (open && (Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.isKeyJustPressed(Input.Keys.E))) {
+            useOrEquipSelected();
+        }
 
         if (Gdx.input.justTouched()) {
             Vector2 p = hud.unproject(tmp.set(Gdx.input.getX(), Gdx.input.getY()));
@@ -215,7 +311,13 @@ public class Inventory implements Disposable {
                     }
                     for (int slot = 0; slot < PER_PAGE; slot++) {
                         int index = page * PER_PAGE + slot;
-                        if (index < visible.size && cards[slot].contains(p.x, p.y)) selected = index;
+                        if (index < visible.size && cards[slot].contains(p.x, p.y)) {
+                            if (selected == index) {
+                                useOrEquipSelected();
+                            } else {
+                                selected = index;
+                            }
+                        }
                     }
                 }
             }
@@ -255,6 +357,41 @@ public class Inventory implements Disposable {
         if (next != page) {
             page = next;
             selected = -1;
+        }
+    }
+
+    /** Double-tap / second click on a selected card: consume food/potion or equip weapon. */
+    private void useOrEquipSelected() {
+        if (selected < 0 || selected >= visible.size) return;
+        Item it = visible.get(selected);
+        if (it.count <= 0) return;
+
+        if (it.category == Category.WEAPONS) {
+            // Toggle equip
+            if (it.equipped) {
+                it.equipped = false;
+                equippedWeapon = null;
+                if (itemListener != null) itemListener.onUnequip(it.name);
+            } else {
+                for (Item other : items) {
+                    if (other.category == Category.WEAPONS) other.equipped = false;
+                }
+                it.equipped = true;
+                equippedWeapon = it.name;
+                if (itemListener != null) itemListener.onEquip(it.name, weaponBonus(it.name));
+            }
+            return;
+        }
+
+        // Foods & potions: consume one
+        if (it.category == Category.FOODS || it.category == Category.POTIONS) {
+            int hp = healHpFor(it.name);
+            int mp = healMpFor(it.name);
+            it.count -= 1;
+            if (it.count < 0) it.count = 0;
+            rebuildVisible();
+            if (selected >= visible.size) selected = visible.size - 1;
+            if (itemListener != null) itemListener.onConsume(it.name, hp, mp);
         }
     }
 
@@ -364,7 +501,8 @@ public class Inventory implements Disposable {
         for (int slot = 0; slot < PER_PAGE; slot++) {
             int index = page * PER_PAGE + slot;
             if (index >= visible.size) break;
-            drawCardShapes(shape, cards[slot], index == selected);
+            Item it = visible.get(index);
+            drawCardShapes(shape, cards[slot], index == selected, it.equipped);
         }
 
         // page dots
@@ -399,18 +537,25 @@ public class Inventory implements Disposable {
         return r.height * 0.34f;
     }
 
-    private void drawCardShapes(ShapeRenderer shape, Rectangle r, boolean isSelected) {
-        if (isSelected) {
-            shape.setColor(GLOW);                                  // soft glow around the chosen card
+    private void drawCardShapes(ShapeRenderer shape, Rectangle r, boolean isSelected, boolean equipped) {
+        if (isSelected || equipped) {
+            shape.setColor(GLOW);                                  // soft glow around the chosen / equipped card
             shape.rect(r.x - 7f * s, r.y - 7f * s, r.width + 14f * s, r.height + 14f * s);
         }
-        HudStyle.box(shape, r.x, r.y, r.width, r.height, 3f * s, isSelected ? HudStyle.GOLD : CARD_EDGE, CARD_FILL);
+        Color edge = equipped ? HudStyle.GOLD : (isSelected ? HudStyle.GOLD : CARD_EDGE);
+        HudStyle.box(shape, r.x, r.y, r.width, r.height, 3f * s, edge, CARD_FILL);
         float plateH = plateHeight(r);
         shape.setColor(CARD_PLATE);                                // name plate
         shape.rect(r.x + 4f * s, r.y + 4f * s, r.width - 8f * s, plateH);
         float pillW = r.width * 0.46f, pillH = plateH * 0.36f;     // count pill
         shape.setColor(PILL);
         shape.rect(r.x + (r.width - pillW) / 2f, r.y + 4f * s + plateH * 0.10f, pillW, pillH);
+        // equipped badge (top-right corner)
+        if (equipped) {
+            float bw = 18f * s, bh = 12f * s;
+            shape.setColor(HudStyle.GOLD);
+            shape.rect(r.x + r.width - bw - 4f * s, r.y + r.height - bh - 4f * s, bw, bh);
+        }
     }
 
     private void drawTabIcon(ShapeRenderer shape, Category cat, float cx, float cy, float u) {
@@ -477,6 +622,10 @@ public class Inventory implements Disposable {
             HudStyle.setPx(font, 12f * s);
             HudStyle.drawCentered(batch, font, "x" + it.count, r.x + r.width / 2f,
                 r.y + 4f * s + plateH * 0.10f + plateH * 0.18f, HudStyle.CREAM);
+            if (it.equipped) {
+                HudStyle.setPx(font, 11f * s);
+                HudStyle.drawCentered(batch, font, "E", r.x + r.width - 13f * s, r.y + r.height - 10f * s, HudStyle.INK);
+            }
         }
 
         // message under the cards
@@ -485,9 +634,16 @@ public class Inventory implements Disposable {
             HudStyle.drawCentered(batch, font, "Nothing here yet", areaRect.x + areaRect.width / 2f,
                 areaRect.y + areaRect.height / 2f, HudStyle.CREAM);
         } else {
-            String line = "Tap an item to read about it";
+            String line = "Tap twice / Enter to use or equip";
             if (selected >= 0 && selected < visible.size) {
-                line = visible.get(selected).name + ": " + visible.get(selected).description;
+                Item sel = visible.get(selected);
+                if (sel.category == Category.WEAPONS) {
+                    line = sel.equipped
+                        ? sel.name + " equipped — tap again to unequip"
+                        : "Tap again / Enter to equip " + sel.name;
+                } else {
+                    line = sel.name + ": " + sel.description;
+                }
             }
             HudStyle.drawFitted(batch, font, line, areaRect.x + areaRect.width / 2f, areaRect.y + 36f * s,
                 12f * s, areaRect.width - 20f * s, HudStyle.CREAM);
