@@ -175,6 +175,13 @@ OOP101-FinalProject-CS2103-Team04/
 | **Collections** | Lists, maps, and sets store map layers, tiles, doors, active enemies, reinforcements, and cached animations. |
 
 ---
+## 🎬 Monster Showcase
+
+Meet the mythical creatures featured in Dungeonbound! Each monster has its own 5-second animated video showcasing creatures inspired by Philippine folklore.
+
+\<table>   \<tr>     \<td align="center">       \<b>001 – Balbal\</b>\<br>       \<video src="assets/monsters/1_balbal.mp4" width="100%" autoplay loop muted playsinline>\</video>     \</td>     \<td align="center">       \<b>002 – Berberoka\</b>\<br>       \<video src="assets/monsters/2_berberoka.mp4" width="100%" autoplay loop muted playsinline>\</video>     \</td>     \<td align="center">       \<b>003 – Amalanhig\</b>\<br>       \<video src="assets/monsters/3_amalanhig.mp4" width="100%" autoplay loop muted playsinline>\</video>     \</td>     \<td align="center">       \<b>004 – Aswang\</b>\<br>       \<video src="assets/monsters/4_aswang.mp4" width="100%" autoplay loop muted playsinline>\</video>     \</td>   \</tr>   \<tr>     \<td align="center">       \<b>005 – Manananggal\</b>\<br>       \<video src="assets/monsters/5_manananggal.mp4" width="100%" autoplay loop muted playsinline>\</video>     \</td>     \<td align="center">       \<b>006 – Kapre\</b>\<br>       \<video src="assets/monsters/6_kapre.mp4" width="100%" autoplay loop muted playsinline>\</video>     \</td>     \<td align="center">       \<b>007 – Tikbalang\</b>\<br>       \<video src="assets/monsters/7_tikbalang.mp4" width="100%" autoplay loop muted playsinline>\</video>     \</td>     \<td align="center">       \<b>008 – Additional Monster\</b>\<br>       \<video src="assets/monsters/8_additional_monster.mp4" width="100%" autoplay loop muted playsinline>\</video>     \</td>   \</tr> \</table>
+
+---
 
 ## Team NPC
 
