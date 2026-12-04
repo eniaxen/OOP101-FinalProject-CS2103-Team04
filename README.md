@@ -204,7 +204,7 @@ Meet the mythical creatures featured in Dungeonbound! Each monster has its own a
   <h3>Language Selection</h3>
   <p>Choose between English and Tagalog before entering the labyrinth.</p>
   <p align="center">
-    <img src="For%20Readme/31b20acb-ff7f-462b-8733-0d5362d2891f.jpe" alt="Language Selection Screen" width="600" />
+    <img src="assets/6b172ed4-e616-41b7-8579-c847c5195d42.jpe" alt="Language Selection Screen" width="600" />
   </p>
 
   <h3>Account Login &amp; Sign Up</h3>
