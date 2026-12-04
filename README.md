@@ -175,6 +175,25 @@ OOP101-FinalProject-CS2103-Team04/
 | **Collections** | Lists, maps, and sets store map layers, tiles, doors, active enemies, reinforcements, and cached animations. |
 
 ---
+## 🎬 Monster Showcase
+
+Meet the mythical creatures featured in Dungeonbound! Each monster has its own animated preview showcasing creatures inspired by Philippine folklore.
+
+<table>
+  <tr>
+    <td align="center"><b>001 – Tiyanak</b><br><img src="assets/monster_clips/8_additional_monster.mp4" width="180"></td>
+    <td align="center"><b>002 – Berberoka</b><br><img src="assets/monsters/2_berberoka.gif" width="180"></td>
+    <td align="center"><b>003 – Amalanhig</b><br><img src="assets/monsters/3_amalanhig.gif" width="180"></td>
+    <td align="center"><b>004 – Aswang</b><br><img src="assets/monsters/4_aswang.gif" width="180"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>005 – Manananggal</b><br><img src="assets/monsters/5_manananggal.gif" width="180"></td>
+    <td align="center"><b>006 – Kapre</b><br><img src="assets/monsters/6_kapre.gif" width="180"></td>
+    <td align="center"><b>007 – Tikbalang</b><br><img src="assets/monsters/7_tikbalang.gif" width="180"></td>
+    <td align="center"><b>008 – Additional Monster</b><br><img src="assets/monsters/8_additional_monster.gif" width="180"></td>
+  </tr>
+</table>
+---
 
 ## Team NPC
 
