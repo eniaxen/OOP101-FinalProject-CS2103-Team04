@@ -80,6 +80,10 @@ public class GameScreen implements Screen {
         public float hp, mp, playerX, playerY;
         public boolean tutorialMap, named, questReceived, questSeen, rewardClaimed, scrollGiven;
         public boolean followedGuide, exploredDungeon, firstEncounterReady, journeyStarted, journeyArea, journeyContinue;
+        public boolean merchantStarted, merchantBought, merchantKills, merchantClaimed;
+        public int merchantKillStart;
+        public boolean hunterStarted, hunterKills, hunterBoss, hunterClaimed;
+        public int hunterKillStart;
         public String playerName = "Bayani", difficulty = "Intermediate";
         public String[] itemNames;
         public int[] itemCounts;
@@ -204,15 +208,31 @@ public class GameScreen implements Screen {
     private final Map<String, TextureRegion[][]> smallAnims = new HashMap<>(); // type -> {walk, attack, die}
     private final boolean[] smallSpawned = new boolean[StageConfig.SMALL_SPAWNS.length];
     private final Map<String, TextureRegion[]> playerFrames = new HashMap<>();
+    /** Equipped-weapon swing overlays: key = "itak_left", "itak_right", ... */
+    private final Map<String, TextureRegion[]> weaponFrames = new HashMap<>();
+    /** Per-weapon frame durations in seconds (from assets/player/weapons/timing.txt). */
+    private final Map<String, float[]> weaponFrameSecs = new HashMap<>();
+    /** Per-weapon total attack length in seconds (sum of frame durations). */
+    private final Map<String, Float> weaponAttackSecs = new HashMap<>();
     private final Map<String, TextureRegion[]> enemyAnimCache = new HashMap<>();
     private final Random random = new Random(412);
 
     private float px, py, playerAnimTime, playerAttackTime;
+    /** Total length of the current swing (so elapsed = playerAttackDuration - playerAttackTime). */
+    private float playerAttackDuration = 0.42f;
     private float playerIdleTime;          // seconds since the feet last actually moved
     private boolean playerMoving;          // true when the last update displaced the player
     private int facing = 3; // 0 up, 1 down, 2 left, 3 right
     private TextureRegion drawnPlayerFrame;
     private float drawnPlayerW = 34f, drawnPlayerH = 46f;
+
+    // ---- consumable eat/drink animation (258x180 strips under items/consumables/) ----
+    private final Map<String, TextureRegion[]> consumeFrames = new HashMap<>();
+    private final Map<String, float[]> consumeFrameSecs = new HashMap<>();
+    private final Map<String, Float> consumeTotalSecs = new HashMap<>();
+    private float consumeAnimTime = 0f;   // countdown; > 0 while playing
+    private float consumeAnimDuration = 0f;
+    private String consumeAnimKey = null; // e.g. "balot", "potion_red"
     private final List<int[]> depthOrder = new ArrayList<>();
 
     /** Planted frames (index in each walk strip) + keys, used when the character stands still. */
@@ -443,6 +463,27 @@ public class GameScreen implements Screen {
         playerHud = new PlayerHud(uiFont);
         levelUpWindow = new LevelUpWindow(uiFont);
         inventory = new Inventory(uiFont);
+        inventory.setItemListener(new Inventory.ItemListener() {
+            @Override public void onConsume(String itemName, int healHp, int healMp) {
+                if (healHp > 0) {
+                    playerHp = Math.min(playerMaxHp, playerHp + healHp);
+                    floatTexts.add(new FloatText(px, py - 20f, "+" + healHp + " HP"));
+                }
+                if (healMp > 0) {
+                    playerMp = Math.min(playerMaxMp, playerMp + healMp);
+                    floatTexts.add(new FloatText(px, py - 32f, "+" + healMp + " MP"));
+                }
+                startConsumeAnim(itemName);
+            }
+            @Override public void onEquip(String itemName, int atkBonus) {
+                playerAtk = getBaseAtk() + atkBonus;
+                floatTexts.add(new FloatText(px, py - 20f, itemName + " +" + atkBonus + " ATK"));
+            }
+            @Override public void onUnequip(String itemName) {
+                playerAtk = getBaseAtk();
+                floatTexts.add(new FloatText(px, py - 20f, "Unequipped"));
+            }
+        });
         story = new StoryDirector(hudViewport, batch, inventory);
         story.setCardUnlockHandler(
             () -> cardUnlockModal.open("tiyanak"),
@@ -479,8 +520,13 @@ public class GameScreen implements Screen {
         p.size = size;
         p.minFilter = Texture.TextureFilter.Linear;
         p.magFilter = Texture.TextureFilter.Linear;
-        p.characters = FreeTypeFontGenerator.DEFAULT_CHARS;
+        // Include space, peso, and common punctuation so banners/menus never show tofu boxes.
+        p.characters = FreeTypeFontGenerator.DEFAULT_CHARS + " \u20B1—–…•·₱";
         BitmapFont f = gen.generateFont(p);
+        // Some TTF builds give space a zero advance; force a readable gap.
+        if (f.getData().spaceXadvance < 2f) {
+            f.getData().spaceXadvance = Math.max(size * 0.35f, 4f);
+        }
         gen.dispose();
         return f;
     }
@@ -534,7 +580,152 @@ public class GameScreen implements Screen {
         playerFrames.put("right", splitStrip(getTex("player/walk_right.png"), 9));
         playerFrames.put("swordLeft", splitStrip(getTex("player/sword_left.png"), 6));
         playerFrames.put("swordRight", splitStrip(getTex("player/sword_right.png"), 6));
+        // Equipped weapon attack strips (full body + weapon, 6 frames @ 258x180 each)
+        // left file is the default path; right file is the facing-right strip
+        loadWeaponStrip("itak", "player/weapons/itak.png", 6, "player/weapons/itak_right.png", 6);
+        loadWeaponStrip("balisong", "player/weapons/balisong.png", 6, "player/weapons/balisong_right.png", 6);
+        loadWeaponStrip("kalis", "player/weapons/kalis.png", 6, "player/weapons/kalis_right.png", 6);
+        loadWeaponStrip("kampilan", "player/weapons/kampilan.png", 6, "player/weapons/kampilan_right.png", 6);
+        loadWeaponStrip("sibat", "player/weapons/sibat.png", 6, "player/weapons/sibat_right.png", 6);
+        // Frame timings from assets/player/weapons/timing.txt (ms → seconds)
+        registerWeaponTiming("itak", 220, 100, 120, 160, 70, 200);
+        registerWeaponTiming("kalis", 200, 130, 130, 60, 90, 180);
+        registerWeaponTiming("balisong", 150, 80, 60, 60, 60, 140);
+        registerWeaponTiming("kampilan", 260, 180, 180, 260, 70, 340);
+        registerWeaponTiming("sibat", 220, 140, 240, 60, 160, 180);
+        loadConsumeAnims();
         alignPlayerFeet();
+    }
+
+    /** Loads eat/drink strips from items/consumables/ (258x180, same feet anchor as weapon sheets). */
+    private void loadConsumeAnims() {
+        // 12-frame foods
+        loadConsumeStrip("balot", "items/consumables/consume_balot.png", 12,
+                250, 120, 160, 180, 130, 180, 130, 180, 140, 140, 140, 300);
+        loadConsumeStrip("buns", "items/consumables/consume_buns.png", 12,
+                250, 120, 160, 180, 130, 180, 130, 180, 140, 140, 140, 300);
+        loadConsumeStrip("siopao", "items/consumables/consume_siopao.png", 12,
+                250, 120, 160, 180, 130, 180, 130, 180, 140, 140, 140, 300);
+        loadConsumeStrip("skyflakes", "items/consumables/consume_skyflakes.png", 12,
+                250, 120, 160, 180, 130, 180, 130, 180, 140, 140, 140, 300);
+        // 11-frame drinks / potions
+        loadConsumeStrip("kape", "items/consumables/consume_kape.png", 11,
+                250, 130, 110, 220, 160, 160, 220, 180, 140, 140, 300);
+        loadConsumeStrip("potion_red", "items/consumables/consume_potion_red.png", 11,
+                250, 130, 110, 220, 160, 160, 220, 180, 140, 140, 300);
+        loadConsumeStrip("potion_green", "items/consumables/consume_potion_green.png", 11,
+                250, 130, 110, 220, 160, 160, 220, 180, 140, 140, 300);
+        loadConsumeStrip("potion_yellow", "items/consumables/consume_potion_yellow.png", 11,
+                250, 130, 110, 220, 160, 160, 220, 180, 140, 140, 300);
+    }
+
+    private void loadConsumeStrip(String key, String path, int frames, int... ms) {
+        if (!Gdx.files.internal(path).exists()) {
+            Gdx.app.log("Consume", "Missing strip: " + path);
+            return;
+        }
+        consumeFrames.put(key, splitStrip(getTex(path), frames));
+        float[] secs = new float[ms.length];
+        float total = 0f;
+        for (int i = 0; i < ms.length; i++) {
+            secs[i] = ms[i] / 1000f;
+            total += secs[i];
+        }
+        consumeFrameSecs.put(key, secs);
+        consumeTotalSecs.put(key, total);
+    }
+
+    /** Map inventory item name → consume strip key. */
+    private static String consumeKeyFor(String itemName) {
+        if (itemName == null) return null;
+        String n = itemName.trim().toLowerCase(Locale.ROOT);
+        switch (n) {
+            case "balot": return "balot";
+            case "buns": return "buns";
+            case "siopao": return "siopao";
+            case "skyflakes": return "skyflakes";
+            case "kape": return "kape";
+            case "red potion": return "potion_red";
+            case "green potion": return "potion_green";
+            case "yellow potion": return "potion_yellow";
+            default: return null;
+        }
+    }
+
+    private int consumeFrameAt(String key, float elapsed) {
+        float[] secs = consumeFrameSecs.get(key);
+        if (secs == null || secs.length == 0) return 0;
+        float t = Math.max(0f, elapsed);
+        float acc = 0f;
+        for (int i = 0; i < secs.length; i++) {
+            acc += secs[i];
+            if (t < acc) return i;
+        }
+        return secs.length - 1;
+    }
+
+    private void startConsumeAnim(String itemName) {
+        String key = consumeKeyFor(itemName);
+        if (key == null || !consumeFrames.containsKey(key)) return;
+        Float total = consumeTotalSecs.get(key);
+        if (total == null || total <= 0f) return;
+        consumeAnimKey = key;
+        consumeAnimDuration = total;
+        consumeAnimTime = total;
+        // Close bag so the player can see the eat/drink animation
+        if (inventory != null && inventory.isOpen()) inventory.closePanel();
+    }
+
+    /** Stores per-frame durations (ms) and total attack length for a weapon id. */
+    private void registerWeaponTiming(String id, int... ms) {
+        float[] secs = new float[ms.length];
+        float total = 0f;
+        for (int i = 0; i < ms.length; i++) {
+            secs[i] = ms[i] / 1000f;
+            total += secs[i];
+        }
+        weaponFrameSecs.put(id, secs);
+        weaponAttackSecs.put(id, total);
+    }
+
+    /** Total swing length for the currently equipped weapon, or the default sword duration. */
+    private float currentAttackDuration() {
+        if (inventory == null) return 0.42f;
+        String wpn = inventory.getEquippedWeapon();
+        if (wpn == null) return 0.42f;
+        Float d = weaponAttackSecs.get(wpn.trim().toLowerCase(Locale.ROOT));
+        return d != null ? d : 0.42f;
+    }
+
+    /**
+     * Picks the frame index for an equipped-weapon attack using per-frame timings.
+     * elapsed is seconds since the swing started.
+     */
+    private int weaponFrameAt(String id, float elapsed) {
+        float[] secs = weaponFrameSecs.get(id);
+        if (secs == null || secs.length == 0) return 0;
+        float t = Math.max(0f, elapsed);
+        float acc = 0f;
+        for (int i = 0; i < secs.length; i++) {
+            acc += secs[i];
+            if (t < acc) return i;
+        }
+        return secs.length - 1;
+    }
+
+    /** Loads left/right weapon swing strips. If rightPath is null, left frames are mirrored for right. */
+    private void loadWeaponStrip(String id, String leftPath, int leftFrames, String rightPath, int rightFrames) {
+        try {
+            TextureRegion[] left = splitStrip(getTex(leftPath), leftFrames);
+            weaponFrames.put(id + "_left", left);
+            if (rightPath != null) {
+                weaponFrames.put(id + "_right", splitStrip(getTex(rightPath), rightFrames));
+            } else {
+                weaponFrames.put(id + "_right", left); // draw mirrored in drawPlayerSprite
+            }
+        } catch (Exception e) {
+            Gdx.app.error("GameScreen", "Weapon sprites missing for " + id + ": " + e.getMessage());
+        }
     }
 
     // ---- feet alignment: every walk frame (and every direction) is drawn so the feet touch the same spot ----
@@ -682,7 +873,9 @@ public class GameScreen implements Screen {
         spawnBoss(level, false);
         spawnRoamers();
         // Player = small room (PLAYER_START). Aswang = left-top near it (BossType). Separate rooms — do not merge.
-        stageBanner = 2.6f;
+        // No "BOSS n - NAME" banner inside the tutorial room (Tiyanak is story, not a numbered stage boss).
+        stageBanner = inTutorialMap ? 0f : 2.6f;
+        bannerText = null;
         gameOver = false;
         updateCamera(true);
     }
@@ -1139,16 +1332,11 @@ public class GameScreen implements Screen {
             }
             if (finalEnded && !endingCard.isReadyForInput()) return;   // let the ending play out first
             if (Gdx.input.isKeyJustPressed(Keys.R)) {
-                playerMaxHp = getBaseMaxHp();
+                // Death restart: keep story/quest/level progress. Do NOT send the player back to Norsh.
+                // Restart from the current stage's first boss room (or stage 0 if still in tutorial map).
                 playerHp = playerMaxHp;
-                playerAtk = getBaseAtk();
-                playerMatk = getBaseMatk();
                 playerMp = playerMaxMp;
                 fireCooldown = 0f;
-                story.stats.level = 1;
-                story.stats.xp = 0;
-                knownLevel = 1;
-                story.state.coins = story.state.rewardClaimed ? QuestState.STARTER_REWARD : 0;   // story progress is kept
                 pendingLevelUps = 0;
                 levelUpWindow.close();
                 floatTexts.clear();
@@ -1158,16 +1346,23 @@ public class GameScreen implements Screen {
                 gameOverSoundPlayed = false;
                 victorySoundPlayed = false;
                 lowHpSfxCooldown = 0f;
+                // Ensure Norsh stays gone once the tutorial/guide has finished.
+                if (story != null && !inTutorialMap) {
+                    story.dismissGuide();
+                }
                 AudioManager.getInstance().playMusic("audio/bgm_battle.wav", true, 0.65f);
-                beginLevel(0);
+                // Stay on the current dungeon stage; only fall back to 0 if we were still in the tutorial map.
+                int restartStage = inTutorialMap ? 0 : Math.max(0, level);
+                beginLevel(restartStage);
             }
             return;
         }
 
         // story flow: intro dialogue, quest panel, scroll / shop trip. The level-up window counts as an open window.
         // Only start the opening scene for a first-time player in the tutorial.
-        // Never replay it in the main dungeon or for a saved, already-named player.
-        if (inTutorialMap && (loadedProgress == null || !loadedProgress.named)) {
+        // Never replay it in the main dungeon, after death, or for a saved / already-named player.
+        // (Replay Tutorial is handled separately via DungeonBound.consumeTutorialReplay.)
+        if (inTutorialMap && !story.state.named && (loadedProgress == null || !loadedProgress.named)) {
             story.startIntroOnce();
         }
         story.setDeathScenePlaying(anyEnemyDying());   // Norsh's goodbye waits until the death animation is over
@@ -1250,6 +1445,12 @@ public class GameScreen implements Screen {
                 story.markAttacked();
             }
         }
+        if (consumeAnimTime > 0f) {
+            consumeAnimTime = Math.max(0f, consumeAnimTime - dt);
+            if (consumeAnimTime <= 0f) {
+                consumeAnimKey = null;
+            }
+        }
         if (trapDamageCooldown > 0f) trapDamageCooldown = Math.max(0f, trapDamageCooldown - dt);
 
         DungeonBound.ControlScheme scheme = DungeonBound.getControlSchemePref();
@@ -1272,6 +1473,11 @@ public class GameScreen implements Screen {
             Vector2 stick = joystick.update(hudViewport);
             dx += stick.x;
             dy -= stick.y; // the joystick's y points up, the dungeon's y points down
+        }
+        // Stand still while eating / drinking
+        if (consumeAnimTime > 0f) {
+            dx = 0f;
+            dy = 0f;
         }
         float len = (float) Math.hypot(dx, dy);
         if (len > 0f) {
@@ -1332,11 +1538,13 @@ public class GameScreen implements Screen {
         }
         boolean swung = false, cast = false, openedDoor = false;   // told to the tutorial at the end of the frame
 
-        if (swordPressed && attackCooldown <= 0f) {
+        if (swordPressed && attackCooldown <= 0f && consumeAnimTime <= 0f) {
             swingPending = true;
-            attackCooldown = 28f / 60f;
             swung = true;
-            playerAttackTime = 0.42f;
+            playerAttackDuration = currentAttackDuration();
+            playerAttackTime = playerAttackDuration;
+            // Cooldown at least covers the swing so the animation is not cut off
+            attackCooldown = Math.max(28f / 60f, playerAttackDuration * 0.85f);
             AudioManager.getInstance().playSwordSwing();
             for (Enemy e : enemies) {
                 if (!e.dead && !e.dying && !e.isAppearing() && Math.hypot(e.x - px, e.y - py) < 57.0 + (e.boss ? 20.0 : 0.0)) {
@@ -1348,7 +1556,7 @@ public class GameScreen implements Screen {
         // fireball: costs MP, then has a short cooldown
         if (fireCooldown > 0f) fireCooldown = Math.max(0f, fireCooldown - dt);
         playerMp = Math.min(playerMaxMp, playerMp + MP_REGEN * dt);
-        if (firePressed && fireCooldown <= 0f && playerMp >= FIRE_MP_COST) {
+        if (firePressed && fireCooldown <= 0f && playerMp >= FIRE_MP_COST && consumeAnimTime <= 0f) {
             story.markFired();
             playerMp -= FIRE_MP_COST;
             cast = true;
@@ -2042,6 +2250,10 @@ public class GameScreen implements Screen {
             }
             if (!e.finalBoss) giveReward(e);   // no XP / level-up window popping up in the middle of the ending
             story.onEnemyKilled(e.type);     // quest objectives, Norsh's goodbye after the first Tiyanak, "continue your journey"
+            // 4th quest: any main-dungeon boss counts (not the tutorial Tiyanak)
+            if (e.boss && !inTutorialMap && !e.finalBoss) {
+                story.state.onBossDefeatedForQuests();
+            }
             if (e.boss) tutorial.skip();     // the player is past the tutorial now
             AudioManager.getInstance().playEnemyDie();
         } else {
@@ -2115,6 +2327,16 @@ public class GameScreen implements Screen {
         data.firstEncounterReady = story.state.firstEncounterReady;
         data.journeyStarted = story.state.journeyStarted; data.journeyArea = story.state.journeyArea;
         data.journeyContinue = story.state.journeyContinue;
+        data.merchantStarted = story.state.merchantStarted;
+        data.merchantBought = story.state.merchantBought;
+        data.merchantKills = story.state.merchantKills;
+        data.merchantClaimed = story.state.merchantClaimed;
+        data.merchantKillStart = story.state.merchantKillStart;
+        data.hunterStarted = story.state.hunterStarted;
+        data.hunterKills = story.state.hunterKills;
+        data.hunterBoss = story.state.hunterBoss;
+        data.hunterClaimed = story.state.hunterClaimed;
+        data.hunterKillStart = story.state.hunterKillStart;
         data.itemNames = SAVED_ITEM_NAMES.clone(); data.itemCounts = new int[SAVED_ITEM_NAMES.length];
         for (int i = 0; i < SAVED_ITEM_NAMES.length; i++) data.itemCounts[i] = inventory.getCount(SAVED_ITEM_NAMES[i]);
         return data;
@@ -2138,6 +2360,16 @@ public class GameScreen implements Screen {
         story.state.firstEncounterReady = data.firstEncounterReady;
         story.state.journeyStarted = data.journeyStarted; story.state.journeyArea = data.journeyArea;
         story.state.journeyContinue = data.journeyContinue;
+        story.state.merchantStarted = data.merchantStarted;
+        story.state.merchantBought = data.merchantBought;
+        story.state.merchantKills = data.merchantKills;
+        story.state.merchantClaimed = data.merchantClaimed;
+        story.state.merchantKillStart = Math.max(0, data.merchantKillStart);
+        story.state.hunterStarted = data.hunterStarted;
+        story.state.hunterKills = data.hunterKills;
+        story.state.hunterBoss = data.hunterBoss;
+        story.state.hunterClaimed = data.hunterClaimed;
+        story.state.hunterKillStart = Math.max(0, data.hunterKillStart);
         if (data.itemNames != null && data.itemCounts != null) {
             for (int i = 0; i < Math.min(data.itemNames.length, data.itemCounts.length); i++) {
                 String name = data.itemNames[i]; int target = Math.max(0, data.itemCounts[i]);
@@ -2296,11 +2528,58 @@ public class GameScreen implements Screen {
     }
 
     private void drawPlayerSprite() {
-        boolean idle = playerAttackTime <= 0f && !playerMoving;
-        TextureRegion[] pAnim = playerAttackTime > 0f
-            ? playerFrames.get(facing == 2 ? "swordLeft" : "swordRight")
-            : playerFrames.get(WALK_KEY[facing]);
-        float pTime = playerAttackTime > 0f ? Math.max(0f, 0.42f - playerAttackTime) : playerAnimTime;
+        boolean consuming = consumeAnimTime > 0f && consumeAnimKey != null
+                && consumeFrames.containsKey(consumeAnimKey);
+        boolean idle = !consuming && playerAttackTime <= 0f && !playerMoving;
+        boolean customWeapon = inventory != null && inventory.getEquippedWeapon() != null;
+        boolean weaponAttack = !consuming && playerAttackTime > 0f && customWeapon;
+
+        // ---- Consumable eat/drink animation (same 258x180 / feet anchor as weapon sheets) ----
+        if (consuming) {
+            TextureRegion[] cAnim = consumeFrames.get(consumeAnimKey);
+            float elapsed = Math.max(0f, consumeAnimDuration - consumeAnimTime);
+            int cIdx = Math.min(cAnim.length - 1, consumeFrameAt(consumeAnimKey, elapsed));
+            TextureRegion cFrame = cAnim[cIdx];
+            float ph = 58f;
+            float pw = ph * (258f / 180f);
+            drawnPlayerFrame = cFrame;
+            drawnPlayerW = pw;
+            drawnPlayerH = ph;
+            story.renderWorldBehindPlayer(batch, worldHeight, px, py);
+            if (cFrame != null) {
+                float drawX = px - pw / 2f;
+                float drawY = toWorldY(py - ph + 7f, ph);
+                batch.draw(cFrame, drawX, drawY, pw, ph);
+            }
+            return;
+        }
+
+        // Resolve equipped weapon attack strip (full body + weapon, 258x180 frames)
+        TextureRegion[] weaponAnim = null;
+        boolean mirrorWeapon = false;
+        if (customWeapon) {
+            String id = inventory.getEquippedWeapon().trim().toLowerCase(Locale.ROOT);
+            boolean faceLeft = facing == 2;
+            weaponAnim = weaponFrames.get(id + (faceLeft ? "_left" : "_right"));
+            if (weaponAnim == null) {
+                weaponAnim = weaponFrames.get(id + "_left");
+                mirrorWeapon = !faceLeft;
+            }
+        }
+
+        TextureRegion[] pAnim;
+        if (playerAttackTime > 0f && !customWeapon) {
+            pAnim = playerFrames.get(facing == 2 ? "swordLeft" : "swordRight");
+        } else if (weaponAttack && weaponAnim != null && weaponAnim.length > 0) {
+            pAnim = weaponAnim;
+        } else {
+            pAnim = playerFrames.get(WALK_KEY[facing]);
+        }
+
+        // Elapsed time into the current swing (uses the swing's own total duration)
+        float pTime = playerAttackTime > 0f
+            ? Math.max(0f, playerAttackDuration - playerAttackTime)
+            : playerAnimTime;
         float pFps = playerAttackTime > 0f ? 14f : 10f;
         TextureRegion pFrame;
         int pIdx = 0;
@@ -2310,19 +2589,38 @@ public class GameScreen implements Screen {
             pIdx = Math.min(IDLE_FRAME[facing], idleFrames.length - 1);
             pFrame = idleFrames[pIdx];
             idleShade = 1f - 0.10f * (0.5f - 0.5f * (float) Math.cos(playerIdleTime * 2.2f));
+        } else if (weaponAttack && weaponAnim != null && weaponAnim.length > 0) {
+            // Full-body weapon attack strip — frame from per-weapon timing table
+            String wid = inventory.getEquippedWeapon().trim().toLowerCase(Locale.ROOT);
+            pIdx = Math.min(weaponAnim.length - 1, weaponFrameAt(wid, pTime));
+            pFrame = weaponAnim[pIdx];
         } else {
             pFrame = getAnimFrame(pAnim, pTime, pFps);
             if (pAnim != null && pAnim.length > 0) pIdx = ((int) (pTime * pFps)) % pAnim.length;
         }
+
         float feetOffX = 0f, feetOffY = 0f;
-        if (playerAttackTime <= 0f) {
+        if (!(playerAttackTime > 0f && !customWeapon) && !weaponAttack) {
             float[] sy = feetShiftY.get(WALK_KEY[facing]);
             Float sx = feetShiftX.get(WALK_KEY[facing]);
             if (sy != null && pIdx < sy.length) feetOffY = sy[pIdx];
             if (sx != null) feetOffX = sx;
         }
-        float pw = playerAttackTime > 0f ? 50f : 34f;
-        float ph = playerAttackTime > 0f ? 50f : 46f;
+
+        // Weapon attack strips are 258x180 (feet near y=155). Scale so body height
+        // roughly matches the normal 46px walk sprite while preserving aspect.
+        float pw, ph;
+        if (weaponAttack) {
+            ph = 58f;
+            pw = ph * (258f / 180f); // ~83 world units wide
+        } else if (playerAttackTime > 0f && !customWeapon) {
+            pw = 50f;
+            ph = 50f;
+        } else {
+            pw = 34f;
+            ph = 46f;
+        }
+
         drawnPlayerFrame = pFrame;
         drawnPlayerW = pw;
         drawnPlayerH = ph;
@@ -2330,9 +2628,19 @@ public class GameScreen implements Screen {
         if (pFrame != null) {
             if (playerHurtTime > 0f) batch.setColor(1f, 0.55f, 0.55f, 1f);
             else if (idleShade < 1f) batch.setColor(idleShade, idleShade, idleShade, 1f);
-            batch.draw(pFrame, px - pw / 2f + feetOffX, toWorldY(py - ph + 7f, ph) + feetOffY, pw, ph);
+            float drawX = px - pw / 2f + feetOffX;
+            float drawY = toWorldY(py - ph + 7f, ph) + feetOffY;
+            if (weaponAttack && mirrorWeapon) {
+                batch.draw(pFrame, drawX + pw, drawY, -pw, ph);
+            } else {
+                batch.draw(pFrame, drawX, drawY, pw, ph);
+            }
             batch.setColor(Color.WHITE);
         }
+
+        // Idle/walk: no separate weapon overlay. These sheets are full-body attack
+        // animations (character + weapon). Showing frame 0 scaled down would draw a
+        // miniature character in the hand. Attack visuals come from the strip above.
     }
 
     @Override
@@ -2998,9 +3306,10 @@ public class GameScreen implements Screen {
             hudFont.draw(batch, bossName, (hw - layout.width) / 2f, hh - 10f);
         }
 
-        if (stageBanner > 0f) {
+        // Stage banner: never show the numbered "BOSS n - NAME" line on the tutorial map.
+        if (stageBanner > 0f && !inTutorialMap) {
             String bMsg = bannerText != null ? bannerText
-                : "BOSS " + (level + 1) + " — " + BossType.ofStage(level).displayName.toUpperCase(Locale.ROOT);
+                : "BOSS " + (level + 1) + " - " + BossType.ofStage(level).displayName.toUpperCase(Locale.ROOT);
             layout.setText(bannerFont, bMsg);
             float bannerW = Math.max(340f, layout.width + 40f);
             drawRect(hw / 2f - bannerW / 2f, hh - 118f, bannerW, 56f, new Color(0f, 0f, 0f, 175f / 255f));
