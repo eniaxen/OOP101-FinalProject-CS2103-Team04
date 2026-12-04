@@ -24,6 +24,7 @@ public class StoryIcons implements Disposable {
     private final Texture texStar, texScroll, texBadge;
     private float s = 1f, time = 0f, questPop = -1f, shopPop = -1f;
     private boolean questSeenBefore = false, shopSeenBefore = false;
+    private boolean hadNewBadge = false; // edge-detect so each new quest re-triggers the pop
 
     public StoryIcons() {
         texStar = tex("ui/story/quest_icon.png");
@@ -53,6 +54,13 @@ public class StoryIcons implements Disposable {
         time += dt;
         if (st.questReceived && !questSeenBefore) { questSeenBefore = true; questPop = 0f; }
         if (st.scrollGiven && !shopSeenBefore) { shopSeenBefore = true; shopPop = 0f; }
+        // Every time a NEW quest appears (starter / journey / merchant), re-pop the icon + badge
+        boolean nowNew = st.hasNewBadge();
+        if (nowNew && !hadNewBadge) {
+            questPop = 0f;
+            if (st.questReceived) questSeenBefore = true;
+        }
+        hadNewBadge = nowNew;
         if (questPop >= 0f) questPop += dt;
         if (shopPop >= 0f) shopPop += dt;
     }
@@ -87,10 +95,16 @@ public class StoryIcons implements Disposable {
         if (qk > 0f) {
             batch.draw(texStar, q.x + q.width * 0.1f, q.y + q.height * 0.1f, q.width * 0.8f, q.height * 0.8f);
             chip(batch, font, "Q", q);
-            if (st.hasNewBadge()) {                                   // pulsing NEW badge
-                float pulse = 1f + 0.10f * (float) Math.sin(time * 8f);
-                float bw = q.width * 1.1f * pulse, bh = bw * texBadge.getHeight() / texBadge.getWidth();
+            if (st.hasNewBadge()) {                                   // pulsing NEW badge + text
+                float pulse = 1f + 0.12f * (float) Math.sin(time * 8f);
+                float bw = q.width * 1.15f * pulse, bh = bw * texBadge.getHeight() / Math.max(1, texBadge.getWidth());
                 batch.draw(texBadge, q.x + q.width - bw * 0.65f, q.y + q.height - bh * 0.45f, bw, bh);
+                // Fallback readable "NEW" so the indicator is obvious even if badge art is tiny
+                HudStyle.setPx(font, 10f * s * pulse);
+                HudStyle.drawCentered(batch, font, "NEW",
+                        q.x + q.width * 0.78f,
+                        q.y + q.height * 0.88f,
+                        HudStyle.GOLD);
             }
         }
         if (sk > 0f) {
