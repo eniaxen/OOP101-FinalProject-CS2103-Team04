@@ -56,6 +56,12 @@ import com.dungeonbound.game.entities.Player;
 import com.dungeonbound.game.ui.PlayerHud;
 import com.dungeonbound.game.story.QuestState;
 import com.dungeonbound.game.ai.SmallEnemyBrain;
+import com.dungeonbound.game.entities.ArgonSprites;
+import com.dungeonbound.game.entities.BossBolts;
+import com.dungeonbound.game.entities.DarkOrb;
+import com.dungeonbound.game.story.Lang;
+import com.dungeonbound.game.ui.EndingCard;
+import com.dungeonbound.game.world.BossArena;
 import com.dungeonbound.game.story.StoryDirector;
 import com.dungeonbound.game.story.TutorialManager;
 import com.dungeonbound.game.story.WikiProgress;
@@ -110,6 +116,16 @@ public class GameScreen implements Screen {
         float homeX, homeY;      // spawn spot; bosses walk back here so they don't camp a bridge
         SmallEnemyBrain brain;   // only roaming small creatures have one (it decides how they move)
         boolean warn = false;    // shows the "!" while a dasher winds up for its lunge
+        // ---- Final boss (Argon): 4-direction art, ranged volleys, enrage, and a fall-and-vanish ending ----
+        boolean finalBoss = false;
+        int dir = 1;                 // 0 up, 1 down, 2 left, 3 right
+        boolean downed = false;      // lying on the ground: stays on screen while the ending speech plays
+        boolean enraged = false;     // phase 2 (half HP)
+        float specialTimer = 2.5f;   // counts down to the next volley
+        float castTime = 0f;         // > 0 while it stands still casting
+        int volleyCount = 0;
+        boolean vanishing = false;   // fading away after the speech
+        float vanish = 0f;           // 0..1
         float stuckTime = 0f;    // how long a roamer has been making almost no progress (for de-aggro)
         // Boss idle roam around home while not yet alerted
         float roamTx = x, roamTy = y;
@@ -133,7 +149,7 @@ public class GameScreen implements Screen {
 
         /** Applies one hit. Returns true only on the blow that starts the death animation. */
         boolean takeDamage(float dmg) {
-            if (dead || dying || isAppearing()) return false;
+            if (dead || dying || isAppearing() || (finalBoss && !alerted)) return false;   // Argon is untouchable until the speech ends
             hp = Math.max(0f, hp - dmg);
             hitFlash = 7f / 60f;
             if (hp <= 0f) {
@@ -203,6 +219,27 @@ public class GameScreen implements Screen {
     private static final float STORY_EYE_TIME = 3.6f; // longer so multi-blink is visible
     private boolean storyEyeDone = false;
     private boolean tutorialBossDefeated = false;
+
+    // ---- Final battle: portal in the Tikbalang chamber -> Boss_Map arena -> dark orb -> Argon -> ending ----
+    private enum FinalPhase { NONE, ORB, SPAWNING, INTRO, FIGHT, OUTRO, FADING, ENDING }
+    private static final float ARGON_SCALE = 0.46f;   // Argon's art is large; this makes him about twice the player's height
+    private FinalPhase finalPhase = FinalPhase.NONE;
+    private boolean inBossArena = false;
+    private float finalPortalOpen = 0f, finalPortalX, finalPortalY;   // portal: open amount 0..1, top-down map coords
+    private boolean finalPortalArmed = false;         // true once the player stepped away from it (no accidental entry)
+    private boolean finalTransition = false;          // fading through the portal: the world waits
+    private float fade = 0f, fadeTarget = 0f, fadeSpeed = 1.8f;      // black overlay
+    private Runnable fadeDone = null;
+    private float flashAlpha = 0f;                    // white flash when the orb shatters
+    private float endingDelay = 0f;
+    private String bannerText = null;                 // replaces the "BOSS n - NAME" banner when set
+    private DarkOrb orb;
+    private final BossBolts bolts = new BossBolts();
+    private ArgonSprites argon;
+    private Texture arenaAtlas;                       // boss_tiles.png, loaded once (the arena can be retried)
+    private final EndingCard endingCard = new EndingCard();
+    private Enemy finalBossRef;
+    private boolean finalEnded = false;               // the ending card is showing
     /**
      * The tutorial map is two rooms stacked vertically: the Tiyanak room on top (rows 0..21) and the
      * starting room below it. TUTORIAL_ROOM_SHIFT is how many rows the starting room was pushed down.
@@ -308,6 +345,25 @@ public class GameScreen implements Screen {
             return false;
         }
     };
+
+    /** Tells the dark bolts about walls and the player. */
+    private final BossBolts.World boltWorld = new BossBolts.World() {
+        @Override
+        public boolean isBlocked(float x, float y) {
+            return !dungeonMap.isWalkablePixel(x, y + 20f);   // bolts fly at chest height; test the floor below them
+        }
+
+        @Override
+        public boolean touchesPlayer(float x, float y, float radius) {
+            return Math.hypot(px - x, (py - 8f) - y) < PLAYER_BODY_R + radius;
+        }
+
+        @Override
+        public void damagePlayer(float damage) {
+            hurtPlayer(damage);
+        }
+    };
+    private final DarkOrb.Shooter orbShooter = this::orbShoot;
 
     public GameScreen(Game game, AssetManager assets) {
         this.game = game;
@@ -565,6 +621,7 @@ public class GameScreen implements Screen {
 
     /** Starts (or restarts) the game: the player stands in the first room and only the Tiyanak boss is waiting. */
     private void beginLevel(int n) {
+        leaveBossArena();   // a restart after the final battle returns to the dungeon map first
         level = n;
         tutorialBossDefeated = false;
         if (fireballs != null) fireballs.clear();
@@ -973,6 +1030,7 @@ public class GameScreen implements Screen {
 
     /** The part of the map the camera may show (top-down pixels): minX, minY, maxX, maxY. The tutorial hides the black border around its rooms. */
     private float[] cameraBounds() {
+        if (inBossArena) return BossArena.CAMERA_BOUNDS;   // the arena is one small room: hide the dark void around it
         if (inTutorialMap) {
             return new float[]{3f * TILE, 2f * TILE, 24f * TILE, 42f * TILE};   // both rooms' walls, nothing outside them
         }
@@ -981,13 +1039,10 @@ public class GameScreen implements Screen {
 
     /** Smallest zoom at which the camera view fits inside the bounds (the tutorial never zooms out past this; 0 = no limit). */
     private float fitZoom() {
-    float[] b = cameraBounds();
-
-    return Math.max(
-        worldViewport.getWorldWidth() / (b[2] - b[0]),
-        worldViewport.getWorldHeight() / (b[3] - b[1])
-    );
-}
+        if (!inTutorialMap && !inBossArena) return 0f;
+        float[] b = cameraBounds();
+        return Math.max(worldViewport.getWorldWidth() / (b[2] - b[0]), worldViewport.getWorldHeight() / (b[3] - b[1]));
+    }
 
     private void setZoom(float value) {
         float fit = fitZoom();
@@ -1025,11 +1080,18 @@ public class GameScreen implements Screen {
         // Any early return (dialogue, level-up window, inventory, pause) must not leave the walk cycle running.
         playerMoving = false;
         playerIdleTime += dt;
+        updateFade(dt);
+        endingCard.update(dt);
         if (gameOver || gameWon) {
             if (Gdx.input.isKeyJustPressed(Keys.ESCAPE)) {
                 openPauseMenu();
                 return;
             }
+            if (gameOver && inBossArena && !finalEnded && Gdx.input.isKeyJustPressed(Keys.R)) {
+                retryFinalBattle();     // lost to the orb or Argon: retry the final battle, not the whole dungeon
+                return;
+            }
+            if (finalEnded && !endingCard.isReadyForInput()) return;   // let the ending play out first
             if (Gdx.input.isKeyJustPressed(Keys.R)) {
                 playerMaxHp = getBaseMaxHp();
                 playerHp = playerMaxHp;
@@ -1062,6 +1124,11 @@ public class GameScreen implements Screen {
         story.update(dt, inventory.isOpen() || levelUpWindow.isOpen(), px, py);
         pesos = story.state.coins;
         syncLevelUps();   // quest rewards give XP too
+        if (finalTransition) {          // fading through the portal: the world waits
+            buttons.pollSword();
+            buttons.pollFire();
+            return;
+        }
 
         // LEVEL UP! window: let the star burst play for ~0.65s first, then freeze and open cards
         if (levelUpDelay > 0f) {
@@ -1296,8 +1363,11 @@ public class GameScreen implements Screen {
             }
         }
 
+        updateFinalPortal(dt);
+        if (finalTransition) return;    // the portal just took the player
+
         // small creatures wake up when the player comes near their spot (main dungeon only)
-        if (!inTutorialMap) {
+        if (!inTutorialMap && !inBossArena) {
             for (int i = 0; i < StageConfig.SMALL_SPAWNS.length; i++) {
                 if (smallSpawned[i] || StageConfig.SMALL_SPAWNS[i][3] == StageConfig.WITH_BOSS_STAGE) continue; // those come with their boss
                 float sx = StageConfig.SMALL_SPAWNS[i][0] * TILE + 8f;
@@ -1306,6 +1376,7 @@ public class GameScreen implements Screen {
             }
         }
 
+        updateFinalSequence(dt);
         float enemySpeed = 0.72f * 60f * dt;
         for (Enemy e : enemies) {
             if (e.dead) continue;
@@ -1319,6 +1390,10 @@ public class GameScreen implements Screen {
 
             if (e.dying) {
                 e.deathTime += dt;
+                if (e.finalBoss) {      // Argon falls and stays down for the ending speech
+                    updateFinalBossEnding(e, dt);
+                    continue;
+                }
                 int dieLen = e.die == null ? 0 : e.die.length;
                 if (dieLen == 0 || e.deathTime > Math.max(0.65f, dieLen * 0.075f)) {
                     e.dead = true;
@@ -1327,6 +1402,10 @@ public class GameScreen implements Screen {
             }
 
             double dist = Math.hypot(px - e.x, py - e.y);
+            if (e.finalBoss) {          // Argon has his own brain
+                updateFinalBoss(e, dt, dist);
+                continue;
+            }
             if (e.brain != null) {      // roaming small creature: it has its own way of moving
                 updateRoamer(e, dt, dist);
                 continue;
@@ -1393,6 +1472,10 @@ public class GameScreen implements Screen {
             if (e.dead || !e.dying) continue;
             e.animTime += dt;
             e.deathTime += dt;
+            if (e.finalBoss) {
+                updateFinalBossEnding(e, dt);
+                continue;
+            }
             int dieLen = e.die == null ? 0 : e.die.length;
             if (dieLen == 0 || e.deathTime > Math.max(0.65f, dieLen * 0.075f)) e.dead = true;
         }
@@ -1406,8 +1489,13 @@ public class GameScreen implements Screen {
     /** Removes the enemies whose death scene is over and handles a fallen boss (reward, next boss). */
     private void settleDeaths() {
         boolean bossDown = false;
+        float lastBossX = 0f, lastBossY = 0f;
         for (Enemy e : enemies) {
-            if (e.dead && e.boss) bossDown = true;
+            if (e.dead && e.boss && !e.finalBoss) {   // Argon is handled by the final sequence, not here
+                bossDown = true;
+                lastBossX = e.x;
+                lastBossY = e.y;
+            }
         }
         enemies.removeIf(e -> e.dead);
         if (bossDown && !gameOver) {
@@ -1425,11 +1513,8 @@ public class GameScreen implements Screen {
                 if (level == StageConfig.WITH_BOSS_STAGE) spawnStageSmalls(level);
                 stageBanner = 2.8f;
             } else {
-                gameWon = true;
-                if (!victorySoundPlayed) {
-                    AudioManager.getInstance().playVictory();
-                    victorySoundPlayed = true;
-                }
+                // The last dungeon boss (Tikbalang) is down: a portal to the final battle opens.
+                openFinalPortal(lastBossX, lastBossY);
             }
         }
     }
@@ -1901,11 +1986,11 @@ public class GameScreen implements Screen {
         if (killed) {
             // Bosses and the small folklore creatures (balbal, berberoka, amalanhig)
             // all have Bestiary entries; unlock the card the first time each one falls.
-            boolean newly = WikiProgress.unlock(e.type);
+            boolean newly = !e.finalBoss && WikiProgress.unlock(e.type);   // Argon has no Bestiary card
             if (newly && !inTutorialMap) {
                 cardUnlockModal.open(e.type);
             }
-            giveReward(e);
+            if (!e.finalBoss) giveReward(e);   // no XP / level-up window popping up in the middle of the ending
             story.onEnemyKilled(e.type);     // quest objectives, Norsh's goodbye after the first Tiyanak, "continue your journey"
             if (e.boss) tutorial.skip();     // the player is past the tutorial now
             AudioManager.getInstance().playEnemyDie();
@@ -2027,6 +2112,10 @@ public class GameScreen implements Screen {
     }
 
     private void drawEnemySprite(Enemy e) {
+        if (e.finalBoss) {
+            drawArgon(e);
+            return;
+        }
         boolean flip = e.facingLeft;
         TextureRegion[] anim;
         if (e.dying) anim = e.die;
@@ -2145,7 +2234,7 @@ public class GameScreen implements Screen {
 
         dungeonMap.render(batch, this::toWorldY);
 
-        int[] area = inTutorialMap ? TUTORIAL_AREA : StageConfig.AREAS[level];
+        int[] area = inBossArena ? BossArena.AREA : (inTutorialMap ? TUTORIAL_AREA : StageConfig.AREAS[level]);
         drawRect(area[0] * TILE, toWorldY((area[1] + area[3]) * TILE, 0f),
             area[2] * TILE, area[3] * TILE, new Color(230f / 255f, 180f / 255f, 80f / 255f, 18f / 255f));
 
@@ -2182,7 +2271,9 @@ public class GameScreen implements Screen {
 
         batch.end();
 
-        if (inTutorialMap && portalOpen > 0f) drawPortal();
+        if (inTutorialMap && portalOpen > 0f) drawPortal(PORTAL_X, PORTAL_Y, portalOpen);
+        if (!inBossArena && finalPortalOpen > 0f) drawPortal(finalPortalX, finalPortalY, finalPortalOpen);
+        if (inBossArena) drawFinalEffects();
 
         // interactive tutorial in the world: key-cap above the player, arrow on Norsh / the door
         if (story.isIntroDone() && !story.blocksGame() && tutorial.isActive()) {
@@ -2211,7 +2302,7 @@ public class GameScreen implements Screen {
         float hw = hudViewport.getWorldWidth();
         float hh = hudViewport.getWorldHeight();
 
-        if (!inTutorialMap) {
+        if (!inTutorialMap && (!inBossArena || finalBossRef != null)) {
             boolean bossAwake = false;
             for (Enemy e : enemies) {
                 if (!e.boss || e.dead || e.isAppearing()) continue;
@@ -2224,9 +2315,12 @@ public class GameScreen implements Screen {
             for (Enemy e : enemies) {
                 if (!e.dead && !e.dying) remaining++;
             }
-            String currentBoss = level < BossType.count() ? BossType.ofStage(level).displayName : "Boss";
+            String currentBoss = inBossArena ? BossType.ARGON.displayName
+                : (level < BossType.count() ? BossType.ofStage(level).displayName : "Boss");
             String bKey = level < BossType.count() ? BossType.ofStage(level).key : "aswang";
-            TextureRegion bossPortrait = enemyAtlas != null ? enemyAtlas.findRegion(bKey + "_walkL") : null;
+            TextureRegion bossPortrait = inBossArena
+                ? (argon != null ? argon.walk[ArgonSprites.DOWN][0] : null)
+                : (enemyAtlas != null ? enemyAtlas.findRegion(bKey + "_walkL") : null);
             if (bossPortrait == null && enemyAtlas != null) {
                 bossPortrait = enemyAtlas.findRegion(bKey + "_walkR");
             }
@@ -2260,6 +2354,7 @@ public class GameScreen implements Screen {
 
         // Pikit-mulat over the live story world (not the loading art)
         drawStoryEyelids(hw, hh);
+        drawFinalOverlays(hw, hh);                                           // fade to black, orb flash, ending card
     }
 
     /**
@@ -2310,10 +2405,410 @@ public class GameScreen implements Screen {
         shape.setColor(Color.WHITE);
     }
 
-    /** The tutorial's exit: a swirling portal, drawn with shapes (no sprite needed). It grows while it opens. */
-    private void drawPortal() {
-        float cx = PORTAL_X, cy = worldHeight - PORTAL_Y;
-        float o = portalOpen, t = portalAnim;
+
+    // =====================================================================================
+    //  FINAL BATTLE:  portal (Tikbalang chamber) -> Boss_Map arena -> dark orb -> Argon -> ending
+    // =====================================================================================
+
+    /** The last dungeon boss (Tikbalang) fell: a portal to the final battle opens where it stood. */
+    private void openFinalPortal(float bossX, float bossY) {
+        int[] safe = nearestWalkable((int) (bossX / TILE), (int) (bossY / TILE), 8f);
+        finalPortalX = safe[0] * TILE + 8f;
+        finalPortalY = safe[1] * TILE + 8f;
+        finalPortalOpen = 0.01f;
+        finalPortalArmed = false;
+        portalAnim = 0f;
+        bannerText = Lang.isTL() ? "BUMUKAS ANG PORTAL" : "A PORTAL HAS OPENED";
+        stageBanner = 3.2f;
+        AudioManager.getInstance().playLevelUp();
+        AudioManager.getInstance().playDoorOpen();
+    }
+
+    /** Per-frame work of the portal: it grows open, arms itself once the player steps away, then swallows the player. */
+    private void updateFinalPortal(float dt) {
+        if (finalPortalOpen <= 0f || inBossArena) return;
+        portalAnim += dt;
+        finalPortalOpen = Math.min(1f, finalPortalOpen + dt / 1.2f);
+        double d = Math.hypot(px - finalPortalX, py - finalPortalY);
+        if (finalPortalOpen >= 1f && d > 40.0) finalPortalArmed = true;   // never triggers while the player is still standing on it
+        if (finalPortalArmed && d < 14.0 && !finalTransition) {
+            finalTransition = true;
+            AudioManager.getInstance().playEnemyAlert();
+            fadeTo(1f, 1.3f, () -> {
+                enterBossArena();
+                fadeTo(0f, 1.0f, () -> finalTransition = false);
+            });
+        }
+    }
+
+    private void fadeTo(float target, float speed, Runnable done) {
+        fadeTarget = target;
+        fadeSpeed = speed;
+        fadeDone = done;
+    }
+
+    private void updateFade(float dt) {
+        if (fade != fadeTarget) {
+            float step = fadeSpeed * dt;
+            fade = fade < fadeTarget ? Math.min(fadeTarget, fade + step) : Math.max(fadeTarget, fade - step);
+            if (fade == fadeTarget && fadeDone != null) {
+                Runnable r = fadeDone;
+                fadeDone = null;
+                r.run();                      // may start the next fade
+            }
+        }
+        if (flashAlpha > 0f) flashAlpha = Math.max(0f, flashAlpha - dt * 1.1f);
+    }
+
+    /** Switches to the Boss_Map arena: new map, player at the south end, and the black orb starts to float. */
+    private void enterBossArena() {
+        inBossArena = true;
+        finalPortalOpen = 0f;
+        finalPortalArmed = false;
+        if (argon == null) argon = new ArgonSprites();
+        if (arenaAtlas == null) arenaAtlas = getTex(BossArena.TILES);
+        dungeonMap.setTileAtlas(arenaAtlas);
+        dungeonMap.loadBossArena();
+        mapWidth = dungeonMap.getMapWidth();
+        mapHeight = dungeonMap.getMapHeight();
+        worldHeight = mapHeight * TILE;
+        doors.clear();
+        promptDoor = null;
+        enemies.clear();
+        fireballs.clear();
+        bolts.clear();
+        floatTexts.clear();
+        gameOver = false;
+        gameOverSoundPlayed = false;
+        gameWon = false;
+        finalEnded = false;
+        finalBossRef = null;
+        bannerText = null;
+        stageBanner = 0f;
+        int[] start = nearestWalkable(BossArena.PLAYER_START[0], BossArena.PLAYER_START[1], PLAYER_BODY_R);
+        px = start[0] * TILE + 8f;
+        py = start[1] * TILE + 8f;
+        facing = 0;                                   // looking up, toward the orb
+        playerHp = Math.min(playerMaxHp, playerHp + playerMaxHp * BossArena.ENTER_HEAL_FRACTION);
+        playerMp = playerMaxMp;
+        zoom = 1.0f;                                  // updateCamera pushes it up to the arena's close-up fit
+        int[] orbTile = nearestWalkable(BossArena.ORB_TILE[0], BossArena.ORB_TILE[1], 8f);
+        orb = new DarkOrb(orbTile[0] * TILE + 8f, orbTile[1] * TILE + 8f, random);
+        finalPhase = FinalPhase.ORB;
+        updateCamera(true);
+    }
+
+    /** After a game over inside the arena: back to full HP and the beginning of the final battle (not the whole dungeon). */
+    private void retryFinalBattle() {
+        playerHp = playerMaxHp;
+        playerMp = playerMaxMp;
+        fireCooldown = 0f;
+        fade = 0f;
+        fadeTarget = 0f;
+        fadeDone = null;
+        finalTransition = false;
+        AudioManager.getInstance().playMusic("audio/bgm_battle.wav", true, 0.65f);
+        enterBossArena();
+    }
+
+    /** Back to the main dungeon map (the whole game restarts after the final battle). */
+    private void leaveBossArena() {
+        if (!inBossArena && finalPhase == FinalPhase.NONE && finalPortalOpen <= 0f) return;
+        boolean wasInArena = inBossArena;
+        inBossArena = false;
+        finalPhase = FinalPhase.NONE;
+        finalPortalOpen = 0f;
+        finalPortalArmed = false;
+        finalTransition = false;
+        fade = 0f;
+        fadeTarget = 0f;
+        fadeDone = null;
+        flashAlpha = 0f;
+        bannerText = null;
+        orb = null;
+        bolts.clear();
+        finalBossRef = null;
+        finalEnded = false;
+        endingCard.reset();
+        if (wasInArena) {
+            zoom = 1.0f;
+            loadMap();                                // the arena replaced the dungeon map: load it again
+        }
+    }
+
+    /** The orb's shots become real bolts aimed at the player. */
+    private void orbShoot(float fromX, float fromY, boolean triple) {
+        float ang = (float) Math.atan2((py - 8f) - fromY, px - fromX);
+        float dmg = 5f * getEnemyDamageMultiplier();
+        bolts.spawn(fromX, fromY, ang, 120f, dmg);
+        if (triple) {
+            bolts.spawn(fromX, fromY, ang + 0.35f, 120f, dmg);
+            bolts.spawn(fromX, fromY, ang - 0.35f, 120f, dmg);
+        }
+    }
+
+    /** Argon steps out of the shattered orb (he fades in; the dialogue starts when he is fully there). */
+    private void spawnFinalBoss() {
+        BossType kind = BossType.ARGON;
+        int[] safe = nearestWalkable(BossArena.BOSS_TILE[0], BossArena.BOSS_TILE[1], 7f);
+        Enemy boss = new Enemy(kind.key, safe[0] * TILE + 8f, safe[1] * TILE + 8f);
+        boss.boss = true;
+        boss.finalBoss = true;
+        boss.name = kind.displayName;
+        boss.maxHp = boss.hp = kind.hp * getEnemyHpMultiplier();
+        boss.damage = kind.damage * getEnemyDamageMultiplier();
+        boss.size = kind.size;
+        boss.reach = kind.reach;
+        boss.speed = kind.speed;
+        boss.appearTime = 1.6f;
+        boss.alerted = false;               // waits (and cannot be hurt) until the speech is over
+        boss.dir = ArgonSprites.DOWN;
+        enemies.add(boss);
+        finalBossRef = boss;
+    }
+
+    /** Drives the final battle from the orb to the ending card. Runs every unpaused frame while in the arena. */
+    private void updateFinalSequence(float dt) {
+        if (!inBossArena) return;
+        bolts.update(dt, boltWorld);
+        switch (finalPhase) {
+            case ORB:
+                orb.update(dt, px, py, orbShooter);
+                if (orb.pollShatterBurst()) {          // the sphere bursts: flash, and Argon appears from it
+                    flashAlpha = 1f;
+                    AudioManager.getInstance().playEnemyAlert();
+                    spawnFinalBoss();
+                    finalPhase = FinalPhase.SPAWNING;
+                }
+                break;
+            case SPAWNING:
+                orb.update(dt, px, py, orbShooter);    // the shards keep flying
+                if (finalBossRef != null && !finalBossRef.isAppearing()) {
+                    story.startFinalIntro();
+                    finalPhase = FinalPhase.INTRO;
+                }
+                break;
+            case INTRO:
+                orb.update(dt, px, py, orbShooter);
+                if (story.isFinalIntroDone()) {        // "[BOSS BATTLE BEGINS]"
+                    finalPhase = FinalPhase.FIGHT;
+                    finalBossRef.alerted = true;
+                    finalBossRef.alertTime = 0.5f;
+                    bannerText = Lang.isTL() ? "SIMULA NA ANG LABAN SA BOSS" : "BOSS BATTLE BEGINS";
+                    stageBanner = 2.6f;
+                }
+                break;
+            case FIGHT:
+                if (finalBossRef != null && finalBossRef.dying && finalBossRef.downed) {
+                    bolts.clear();
+                    if (!victorySoundPlayed) {
+                        AudioManager.getInstance().playVictory();
+                        victorySoundPlayed = true;
+                    }
+                    story.startFinalOutro();
+                    finalPhase = FinalPhase.OUTRO;
+                }
+                break;
+            case OUTRO:
+                if (story.isFinalBossVanishing() && finalBossRef != null) finalBossRef.vanishing = true;
+                if (story.isFinalOutroDone()) {        // silence, then the screen slowly fades to black
+                    finalPhase = FinalPhase.FADING;
+                    endingDelay = 1.6f;
+                }
+                break;
+            case FADING:
+                endingDelay -= dt;
+                if (endingDelay <= 0f && fadeTarget != 1f) {
+                    fadeTo(1f, 0.4f, () -> {
+                        finalPhase = FinalPhase.ENDING;
+                        finalEnded = true;
+                        gameWon = true;                // the usual R / ESC handling takes over after the ending card
+                        endingCard.start();
+                    });
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Argon's brain: waits during the speech, then chases, hits in melee, fires volleys, and enrages at half HP. */
+    private void updateFinalBoss(Enemy e, float dt, double dist) {
+        if (!e.alerted) {                       // standing still until the dialogue is over
+            e.action = "walk";
+            return;
+        }
+        float ddx = px - e.x, ddy = py - e.y;
+        e.facingLeft = ddx < 0f;
+        e.dir = Math.abs(ddx) > Math.abs(ddy)
+            ? (ddx < 0f ? ArgonSprites.LEFT : ArgonSprites.RIGHT)
+            : (ddy < 0f ? ArgonSprites.UP : ArgonSprites.DOWN);
+
+        if (!e.enraged && e.hp <= e.maxHp * 0.5f) {      // phase 2
+            e.enraged = true;
+            e.speed *= 1.3f;
+            e.damage *= 1.2f;
+            e.specialTimer = 0.6f;
+            bannerText = Lang.isTL() ? "GALIT NA GALIT NA SI ARGON!" : "ARGON IS ENRAGED!";
+            stageBanner = 2.4f;
+            AudioManager.getInstance().playEnemyAlert();
+        }
+        if (e.alertTime > 0f) {                 // short "!" before the fight starts
+            e.alertTime = Math.max(0f, e.alertTime - dt);
+            e.action = "walk";
+            return;
+        }
+        if (e.castTime > 0f) {                  // stands still while casting a volley
+            e.castTime -= dt;
+            e.action = "attack";
+            return;
+        }
+        e.specialTimer -= dt;
+        if (e.specialTimer <= 0f) {
+            castVolley(e);
+            return;
+        }
+
+        float wallR = enemyWallRadius(e);
+        double minBodyDist = PLAYER_BODY_R + enemyBodyRadius(e);
+        if (dist > e.reach) {
+            e.action = "walk";
+            float vx = (px - e.x) / (float) dist;
+            float vy = (py - e.y) / (float) dist;
+            float step = 0.72f * 60f * dt * e.speed;
+            float nx = e.x + vx * step;
+            float ny = e.y + vy * step;
+            if (Math.hypot(px - nx, py - ny) >= minBodyDist) {
+                if (canStand(nx, ny, wallR)) {
+                    e.x = nx;
+                    e.y = ny;
+                } else if (canStand(nx, e.y, wallR)) {
+                    e.x = nx;
+                } else if (canStand(e.x, ny, wallR)) {
+                    e.y = ny;
+                }
+            }
+            if (!canStand(e.x, e.y, wallR)) {
+                int[] safe = nearestWalkable((int) (e.x / TILE), (int) (e.y / TILE), wallR);
+                e.x = safe[0] * TILE + 8f;
+                e.y = safe[1] * TILE + 8f;
+            }
+        } else {
+            e.action = "attack";
+            hurtPlayer(e);
+        }
+    }
+
+    /** A fan of dark bolts at the player; once enraged it is wider and every other cast adds a ring. */
+    private void castVolley(Enemy e) {
+        e.volleyCount++;
+        e.castTime = 0.55f;
+        e.specialTimer = e.enraged ? 2.4f : 3.6f;
+        e.action = "attack";
+        float sx = e.x, sy = e.y - 28f;                       // from the chest
+        float speed = 150f;
+        float dmg = 6f * getEnemyDamageMultiplier() * (e.enraged ? 1.2f : 1f);
+        float base = (float) Math.atan2((py - 8f) - sy, px - sx);
+        int shots = e.enraged ? 5 : 3;
+        for (int i = 0; i < shots; i++) {
+            bolts.spawn(sx, sy, base + (i - (shots - 1) / 2f) * 0.28f, speed, dmg);
+        }
+        if (e.enraged && e.volleyCount % 2 == 0) {
+            for (int i = 0; i < 8; i++) bolts.spawn(sx, sy, 0.2f + i * (MathUtils.PI2 / 8f), speed * 0.8f, dmg);
+        }
+        AudioManager.getInstance().playEnemyAlert();
+    }
+
+    /** Argon after the last hit: falls to the ground, stays there during the speech, then fades away. */
+    private void updateFinalBossEnding(Enemy e, float dt) {
+        if (e.deathTime > 0.65f) e.downed = true;
+        if (e.vanishing) {
+            e.vanish = Math.min(1f, e.vanish + dt / 1.6f);
+            if (e.vanish >= 1f) {
+                e.dead = true;
+                story.notifyFinalBossGone();
+            }
+        }
+    }
+
+    /** Draws Argon (4-direction walk / attack art, fall-down art, fade-in and fade-out). */
+    private void drawArgon(Enemy e) {
+        if (argon == null) return;
+        float s = ARGON_SCALE;
+        float alpha = e.isAppearing() ? e.appear / e.appearTime : 1f;
+        if (e.vanishing) alpha = Math.max(0f, 1f - e.vanish);
+        float feetY = worldHeight - e.y - 8f;                  // world y of the feet
+        TextureRegion frame;
+        float drawW, drawH, dx, dy;
+        if (e.dying) {
+            int idx = Math.min(ArgonSprites.DIE_FRAMES - 1, (int) (e.deathTime * 10f));
+            frame = argon.die[idx];
+            drawW = ArgonSprites.DIE_W * s;
+            drawH = ArgonSprites.DIE_H * s;
+            dx = e.x - ArgonSprites.DIE_PIVOT_X * s;
+            dy = feetY - (ArgonSprites.DIE_H - ArgonSprites.DIE_PIVOT_Y) * s;
+        } else {
+            boolean atk = e.action.equals("attack");
+            TextureRegion[] anim = atk ? argon.attack[e.dir] : argon.walk[e.dir];
+            boolean moving = atk || e.alerted;
+            int idx = moving ? ((int) (e.animTime * (atk ? 9f : 7f))) % anim.length : 0;
+            frame = anim[idx];
+            drawW = ArgonSprites.CELL_W * s;
+            drawH = ArgonSprites.CELL_H * s;
+            dx = e.x - drawW / 2f;
+            dy = feetY - ArgonSprites.PIVOT_FROM_BOTTOM * s - (1f - alpha) * 10f;
+        }
+        if (e.hitFlash > 0f && !e.dying) batch.setColor(1f, 0.7f, 0.7f, alpha);
+        else if (e.enraged && !e.dying) batch.setColor(1f, 0.80f, 0.80f, alpha);
+        else batch.setColor(1f, 1f, 1f, alpha);
+        batch.draw(frame, dx, dy, drawW, drawH);
+        batch.setColor(Color.WHITE);
+        if (!e.dying && !e.isAppearing() && e.alertTime > 0f) {
+            smallFont.setColor(new Color(1f, 220f / 255f, 90f / 255f, 1f));
+            smallFont.draw(batch, "!", e.x - 2f, feetY + 108f);
+        }
+    }
+
+    /** The orb and the dark bolts (shapes, drawn over the sprites). */
+    private void drawFinalEffects() {
+        shape.setProjectionMatrix(worldCam.combined);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        if (orb != null) orb.render(shape, worldHeight);
+        bolts.render(shape, worldHeight);
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    /** Black fade, white flash of the shattering orb, and the ending card: drawn on top of everything. */
+    private void drawFinalOverlays(float hw, float hh) {
+        if (fade <= 0f && flashAlpha <= 0f && !endingCard.isActive()) return;
+        hudViewport.apply();
+        shape.setProjectionMatrix(hudCam.combined);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shape.begin(ShapeRenderer.ShapeType.Filled);
+        if (fade > 0f) {
+            shape.setColor(0f, 0f, 0f, fade);
+            shape.rect(0f, 0f, hw, hh);
+        }
+        if (flashAlpha > 0f) {
+            shape.setColor(0.9f, 0.8f, 1f, flashAlpha * 0.85f);
+            shape.rect(0f, 0f, hw, hh);
+        }
+        shape.end();
+        shape.setColor(Color.WHITE);
+        if (endingCard.isActive()) {
+            batch.setProjectionMatrix(hudCam.combined);
+            batch.begin();
+            endingCard.render(batch, titleFont, bannerFont, hudFont, layout, hw, hh);
+            batch.end();
+        }
+    }
+
+    /** A swirling portal, drawn with shapes (no sprite needed). It grows while it opens. Used by the tutorial exit and the final portal. */
+    private void drawPortal(float topX, float topY, float openAmount) {
+        float cx = topX, cy = worldHeight - topY;
+        float o = openAmount, t = portalAnim;
         float rw = 15f * o, rh = 21f * o;
         shape.setProjectionMatrix(worldCam.combined);
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -2372,10 +2867,12 @@ public class GameScreen implements Screen {
         }
 
         if (stageBanner > 0f) {
-            drawRect(hw / 2f - 170f, hh - 118f, 340f, 56f, new Color(0f, 0f, 0f, 175f / 255f));
-            String bMsg = "BOSS " + (level + 1) + " — " + BossType.ofStage(level).displayName.toUpperCase(Locale.ROOT);
-            bannerFont.setColor(new Color(1f, 222f / 255f, 160f / 255f, 1f));
+            String bMsg = bannerText != null ? bannerText
+                : "BOSS " + (level + 1) + " — " + BossType.ofStage(level).displayName.toUpperCase(Locale.ROOT);
             layout.setText(bannerFont, bMsg);
+            float bannerW = Math.max(340f, layout.width + 40f);
+            drawRect(hw / 2f - bannerW / 2f, hh - 118f, bannerW, 56f, new Color(0f, 0f, 0f, 175f / 255f));
+            bannerFont.setColor(new Color(1f, 222f / 255f, 160f / 255f, 1f));
             bannerFont.draw(batch, bMsg, (hw - layout.width) / 2f, hh - 78f);
         }
 
@@ -2388,7 +2885,7 @@ public class GameScreen implements Screen {
 
             String sub = gameWon
                 ? "You defeated all four bosses. Press R to play again."
-                : "Press R to restart from the first boss.";
+                : (inBossArena ? "Press R to retry the final battle." : "Press R to restart from the first boss.");
             hudFont.setColor(Color.WHITE);
             layout.setText(hudFont, sub);
             hudFont.draw(batch, sub, (hw - layout.width) / 2f, hh / 2f - 10f);
@@ -2435,6 +2932,7 @@ public class GameScreen implements Screen {
         inventory.dispose();
         buttons.dispose();
         fireballs.dispose();
+        if (argon != null) argon.dispose();
         uiFont.dispose();
         pixelTex.dispose();
         hudFont.dispose();

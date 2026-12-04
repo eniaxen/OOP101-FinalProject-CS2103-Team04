@@ -60,8 +60,8 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
     private static final float PLAYER_W = 34f, PLAYER_H = 46f, PLAYER_OFF_X = -17f, PLAYER_OFF_Y = -7f;
     private static final float SUN_SIZE = 130f;
 
-    private final Texture texNorsh, texPortraitNorsh, texPortraitLeo, texPortraitPlayer;
-    private final Speaker norsh, leo, player, system, narrator;   // system = "SYSTEM" box without portrait, narrator = no name tab, no portrait
+    private final Texture texNorsh, texPortraitNorsh, texPortraitLeo, texPortraitPlayer, texPortraitFinalBoss;
+    private final Speaker norsh, leo, player, system, narrator, finalBoss;   // system = "SYSTEM" box without portrait, narrator = no name tab, no portrait
 
     private boolean inShop, shopOpened, backFromShop;
     private int shopVisits = 0;
@@ -101,6 +101,8 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
 
     // Norsh's goodbye (after the first kill): he walks up to the player, glows, then fades out and the Quest System takes over
     private boolean farewellPending, farewellStarted, guideAura, guideLeaving, guideGone;
+    // Final battle script flags (set by the dialogue, read by GameScreen)
+    private boolean finalIntroDone, finalOutroDone, finalBossVanish, finalBossGone;
     private float farewellTimer = 0f, guideT = 0f, guideAlpha = 1f;
     private int areaLevel = 0;                   // dungeonLevel as last seen by renderWorld (for the 2nd quest)
 
@@ -119,11 +121,13 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
         texPortraitNorsh = nearest(new Texture(Gdx.files.internal("ui/story/portraits/norsh.png")));  // placeholder crops of the sprites
         texPortraitLeo = nearest(new Texture(Gdx.files.internal("ui/story/portraits/leo.png")));
         texPortraitPlayer = nearest(new Texture(Gdx.files.internal("ui/story/portraits/player.png")));
+        texPortraitFinalBoss = nearest(new Texture(Gdx.files.internal("ui/story/portraits/finalboss.png")));
         norsh = new Speaker("Norsh", new TextureRegion(texPortraitNorsh));
         leo = new Speaker("Leo", new TextureRegion(texPortraitLeo));
         player = new Speaker(() -> state.named ? state.playerName : "???", new TextureRegion(texPortraitPlayer));
         system = new Speaker("SYSTEM", null);
         narrator = new Speaker("", null);
+        finalBoss = new Speaker(() -> Lang.isTL() ? "HULING BOSS" : "FINAL BOSS", new TextureRegion(texPortraitFinalBoss));
         dialogue = new DialogueRunner(stageFont, () -> state.playerName);
         dialogue.setPlayer(player);
         questPanel = new QuestPanel(stageFont, state, null);
@@ -152,7 +156,7 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
     private void buildScript() {
         // Always rebuild from a clean slate (constructor + startIntroOnce + replayTutorial all call this).
         dialogue.clear();
-        final Speaker N = norsh, L = leo, P = player, SYS = system, NAR = narrator;
+        final Speaker N = norsh, L = leo, P = player, SYS = system, NAR = narrator, FB = finalBoss;
         final DialogueRunner d = dialogue;
         // Markup in the text: {w}wave{/w}  {s}shake{/s}  {y}amber{/}  {r}red{/}  {b}blue{/}  {g}green{/}  {p} extra pause.
         // "Player_Name" becomes the player's name (amber) automatically.
@@ -439,8 +443,8 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
          .waitUntil(() -> cardUnlockModalClosed == null || cardUnlockModalClosed.getAsBoolean())
          .line(SYS, tl("{y}WIKI CARD UNLOCKED: TIYANAK{/}", "{y}WIKI CARD UNLOCKED: TIYANAK{/}"))
          .line(P, tl("Anong tunog 'yon?", "What was that sound?"))
-         .line(N, tl("Sa mundong ito, bawat {r}Mythological Creature{/} na matalo mo ay may katumbas na card. Nandoon ang mahahalagang detalye tungkol sa kanila.",
-                      "In this world, every {r}Mythological Creature{/} you defeat has a corresponding card. It holds important details about them."))
+         .line(N, tl("Sa mundong ito, bawat {r}Folklore Creatures{/} na matalo mo ay may katumbas na card. Nandoon ang mahahalagang detalye tungkol sa kanila.",
+                      "In this world, every {r}Folklore Creature{/} you defeat has a corresponding card. It holds important details about them."))
          .line(N, tl("Subukan mo itong buksan ngayon! Pindutin ang {y}[ESC]{/} at piliin ang {y}Talaan ng Nilalang{/}.",
                       "Try opening it right now! Press {y}[ESC]{/} and select {y}Creature Lore{/}."))
          .waitUntil(() -> bestiaryOpenedOnce, REMIND_AFTER, N,
@@ -503,6 +507,44 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
          .line(NAR, tl("Mula sa dilim ng pasilyo, may umalingawngaw na malayong ungol...",
                         "From the darkness of the corridor, a distant growl echoes..."))
          .line(P, tl("Pero sana... {p}magkita pa tayo ulit.", "But I hope... {p}we meet again someday."))
+         .stop()
+
+         // ---- Final battle: Argon appears from the shattered orb (GameScreen starts this label) ----
+         .label("final_intro")
+         .line(FB, tl("Hahahahaha! Sa wakas, nakarating ka rin hanggang dito.",
+                      "Hahahahaha! So, you've finally made it this far."))
+         .line(FB, tl("Matapos ang lahat ng pinagdaanan mo, naniniwala ka pa ring kaya mo akong pigilan?",
+                      "After everything you've been through, you still believe you can stop me?"))
+         .line(P, tl("Masyado na akong napalayo para umatras pa. Anuman ang binabalak mo, dito na iyon magtatapos.",
+                     "I've come too far to turn back now. Whatever you're planning, it ends here."))
+         .line(FB, tl("Dito magtatapos? Hahaha! Nakakatuwa.",
+                      "Ends here? Hahaha! How amusing."))
+         .line(FB, tl("Napagkamalan mong ang dulo ng iyong paglalakbay ay ang pag-unawa sa katotohanan.",
+                      "You mistake reaching the end of your journey for understanding the truth."))
+         .line(FB, tl("Sige. Ipakita mo sa akin ang kaya mo, munting bayani! Tingnan natin kung may halaga ang determinasyon mo!",
+                      "Very well. Show me what you're capable of, little hero. Let us see if your determination is worth anything at all!"))
+         .action(() -> finalIntroDone = true)
+         .stop()
+
+         // ---- After the Final Boss falls ----
+         .label("final_outro")
+         .line(FB, tl("Imposible... Paanong ang isang tulad mo...?",
+                      "Impossible... How could someone like you...?"))
+         .line(P, tl("Tapos na. Wala na ang mga plano mo.",
+                     "It's over. Your plans are finished."))
+         .line(FB, tl("Hahaha... Hangal.",
+                      "Hahaha... Fool..."))
+         .line(FB, tl("Talaga bang naniniwala kang ito na ang wakas?",
+                      "You truly believe this is the end?"))
+         .line(FB, tl("Natalo mo ako, ngunit wala kang alam sa naghihintay sa iyo.",
+                      "You have defeated me, but you know nothing of what lies ahead."))
+         .line(FB, tl("Tandaan mo ito, bayani... Ang napigilan mo ngayon ay simula pa lamang.",
+                      "Remember this, hero... What you have stopped today is merely the beginning."))
+         .action(() -> finalBossVanish = true)           // GameScreen fades Argon away
+         .waitUntil(() -> finalBossGone)
+         .line(P, tl("Sandali! Anong ibig mong sabihin?!",
+                     "Wait! What do you mean by that?!"))
+         .action(() -> finalOutroDone = true)             // GameScreen: silence, then the screen fades to black
          .stop();
     }
 
@@ -633,6 +675,29 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
         buildScript();
         dialogue.startAt("controls_choice");
     }
+
+    // ------------------------------------------------------------------ final battle hooks
+
+    /** Starts Argon's speech right after he appears. */
+    public void startFinalIntro() {
+        finalIntroDone = false;
+        dialogue.startAt("final_intro");
+    }
+
+    /** Starts the speech after Argon falls (he vanishes in the middle of it). */
+    public void startFinalOutro() {
+        finalOutroDone = false;
+        finalBossVanish = false;
+        finalBossGone = false;
+        dialogue.startAt("final_outro");
+    }
+
+    public boolean isFinalIntroDone() { return finalIntroDone; }
+    public boolean isFinalBossVanishing() { return finalBossVanish; }
+    public boolean isFinalOutroDone() { return finalOutroDone; }
+
+    /** GameScreen calls this when Argon has fully faded away (the dialogue is waiting for it). */
+    public void notifyFinalBossGone() { finalBossGone = true; }
 
     /** True while a dialogue, the quest panel, the shop or the teleport is on screen: GameScreen should pause the world. */
     // Uses isBoxVisible(), not isRunning(): during a waitUntil step the dialogue is still "running" but its UI is hidden,
@@ -1028,6 +1093,6 @@ public class StoryDirector implements PlayerStats.Listener, Disposable {
         stageFont.dispose();
         dialogue.dispose(); questPanel.dispose(); shop.dispose(); teleport.dispose();
         icons.dispose(); fx.dispose(); sfxNotify.dispose(); sfxLevel.dispose(); sfxVanish.dispose();
-        texNorsh.dispose(); texPortraitNorsh.dispose(); texPortraitLeo.dispose(); texPortraitPlayer.dispose();
+        texNorsh.dispose(); texPortraitNorsh.dispose(); texPortraitLeo.dispose(); texPortraitPlayer.dispose(); texPortraitFinalBoss.dispose();
     }
 }

@@ -2,7 +2,8 @@ package com.dungeonbound.game.entities;
 
 /**
  * Boss definitions. {@link #ofStage(int)} follows main-dungeon order:
- * Aswang, Manananggal, Kapre, Tikbalang. {@link #TIYANAK} is tutorial-only.
+ * Aswang, Manananggal, Kapre, Tikbalang. {@link #TIYANAK} is tutorial-only and
+ * {@link #ARGON} is the final boss of the Boss_Map arena.
  */
 public enum BossType {
     /** Tutorial chamber only; not part of the main stage sequence. */
@@ -11,7 +12,9 @@ public enum BossType {
     ASWANG("Aswang", "aswang", 16, 21, 260f, 11f, 96f, 52f, 1.1f, 60),
     MANANANGGAL("Manananggal", "manananggal", 44, 25, 300f, 12f, 92f, 54f, 1.0f, 70),
     KAPRE("Kapre", "kapre", 32, 40, 400f, 15f, 118f, 62f, 0.9f, 120),
-    TIKBALANG("Tikbalang", "tikbalang", 58, 40, 360f, 13f, 96f, 56f, 1.3f, 100);
+    TIKBALANG("Tikbalang", "tikbalang", 58, 40, 360f, 13f, 96f, 56f, 1.3f, 100),
+    /** Final boss: fought only in the Boss_Map arena after the dungeon (not part of the stage order). */
+    ARGON("Argon", "argon", 15, 11, 520f, 16f, 80f, 52f, 1.25f, 300);
 
     /** Main dungeon stage order (excludes tutorial Tiyanak). */
     private static final BossType[] STAGES = {

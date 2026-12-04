@@ -173,7 +173,8 @@ public class DungeonMap implements Disposable {
             }
         }
 
-        buildWalkMask(floorTiles, blockingTiles, inTutorialMap);
+        buildWalkMask(floorTiles, blockingTiles,
+            inTutorialMap ? "map/tutorial_tiles.png" : "map/tiles.png");
 
         for (DoorSpawn d : doorSpawns) {
             fillWalkRect(Math.round(d.x), Math.round(d.y), Math.round(d.w), Math.round(d.h));
@@ -186,12 +187,50 @@ public class DungeonMap implements Disposable {
         return doorSpawns;
     }
 
-    private void buildWalkMask(List<Tile> floorTiles, List<Tile> blockingTiles, boolean inTutorialMap) {
+    /**
+     * Loads the final battle arena (BossArena.MAP_JSON). Floor tiles are walkable; the walls and the bushes in
+     * the "floor details" layer are solid. Call setTileAtlas(boss_tiles.png) first.
+     */
+    public void loadBossArena() {
+        this.tutorial = false;
+        drawTiles.clear();
+        trapTiles.clear();
+        tileRegions.clear();
+
+        JsonValue root = new JsonReader().parse(Gdx.files.internal(BossArena.MAP_JSON));
+        mapWidth = root.getInt("mapWidth");
+        mapHeight = root.getInt("mapHeight");
+
+        List<Tile> floorTiles = new ArrayList<>();
+        List<Tile> blockingTiles = new ArrayList<>();
+        List<List<Tile>> parsedLayers = new ArrayList<>();
+
+        for (JsonValue layer = root.get("layers").child; layer != null; layer = layer.next) {
+            String name = layer.getString("name").trim().toLowerCase(Locale.ROOT);
+            boolean isFloor = name.equals("floor");
+            boolean isWall = name.startsWith("wall");
+            boolean isDetails = name.startsWith("floor details");
+            List<Tile> layerTiles = new ArrayList<>();
+            for (JsonValue tile = layer.get("tiles").child; tile != null; tile = tile.next) {
+                Tile t = new Tile(tile.getInt("id"), tile.getInt("x"), tile.getInt("y"));
+                layerTiles.add(t);
+                if (t.x < 0 || t.y < 0 || t.x >= mapWidth || t.y >= mapHeight) continue;
+                if (isFloor) floorTiles.add(t);
+                if (isWall || (isDetails && BossArena.isBush(t.id))) blockingTiles.add(t);
+            }
+            parsedLayers.add(layerTiles);
+        }
+        for (int li = parsedLayers.size() - 1; li >= 0; li--) {
+            drawTiles.addAll(parsedLayers.get(li));   // first layer in the file is drawn last (on top)
+        }
+        buildWalkMask(floorTiles, blockingTiles, BossArena.TILES);
+    }
+
+    private void buildWalkMask(List<Tile> floorTiles, List<Tile> blockingTiles, String atlasPath) {
         int mw = mapWidth * TILE;
         int mh = mapHeight * TILE;
         walkMask = new boolean[mw * mh];
-        Pixmap tiles = new Pixmap(Gdx.files.internal(
-            inTutorialMap ? "map/tutorial_tiles.png" : "map/tiles.png"));
+        Pixmap tiles = new Pixmap(Gdx.files.internal(atlasPath));
         int cols = tiles.getWidth() / TILE;
         for (Tile t : floorTiles) {
             fillWalkRect(t.x * TILE, t.y * TILE, TILE, TILE);
