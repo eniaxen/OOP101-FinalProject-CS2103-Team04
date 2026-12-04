@@ -84,10 +84,16 @@ public final class Ui implements Disposable {
         FreeTypeFontGenerator gen = new FreeTypeFontGenerator(f);
         FreeTypeFontParameter p = new FreeTypeFontParameter();
         p.size = size;
-        p.mono = true; // walang anti-aliasing = malinaw na pixel
+        // Keep proportional metrics so spaces stay visible between words.
+        // Nearest filtering still keeps the pixel look without mono collapsing gaps.
+        p.mono = false;
         p.minFilter = TextureFilter.Nearest;
         p.magFilter = TextureFilter.Nearest;
+        p.characters = FreeTypeFontGenerator.DEFAULT_CHARS + " \u20B1—–…•·₱";
         BitmapFont bf = gen.generateFont(p);
+        if (bf.getData().spaceXadvance < 2f) {
+            bf.getData().spaceXadvance = Math.max(size * 0.4f, 4f);
+        }
         gen.dispose();
         return bf;
     }
