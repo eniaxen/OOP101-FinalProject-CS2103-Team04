@@ -182,18 +182,64 @@ Meet the mythical creatures featured in Dungeonbound! Each monster has its own a
 <table>
   <tr>
     <td align="center"><b>001 – Tiyanak</b><br><img src="assets/monster_gifs/monster_gifs/8_additional_monster.gif" width="180"></td>
-    <td align="center"><b>002 – Berberoka</b><br><img src="assets/monster_gifs/monster_gifs/berberoka.gif" width="180"></td>
-    <td align="center"><b>003 – Amalanhig</b><br><img src="assets/monsters/3_amalanhig.gif" width="180"></td>
-    <td align="center"><b>004 – Aswang</b><br><img src="assets/monsters/4_aswang.gif" width="180"></td>
+    <td align="center"><b>002 – Amalanhig</b><br><img src="assets/monster_gifs/monster_gifs/Amalanhig_Reference_Style.gif" width="180"></td>
+    <td align="center"><b>003 – Balbal</b><br><img src="assets/monster_gifs/monster_gifs/1_balbal.gif" width="180"></td>
+    <td align="center"><b>004 – Berberoka</b><br><img src="assets/monster_gifs/monster_gifs/Berberoka_Reference_Style.gif" width="180"></td>
   </tr>
   <tr>
-    <td align="center"><b>005 – Manananggal</b><br><img src="assets/monsters/5_manananggal.gif" width="180"></td>
-    <td align="center"><b>006 – Kapre</b><br><img src="assets/monsters/6_kapre.gif" width="180"></td>
-    <td align="center"><b>007 – Tikbalang</b><br><img src="assets/monsters/7_tikbalang.gif" width="180"></td>
-    <td align="center"><b>008 – Additional Monster</b><br><img src="assets/monsters/8_additional_monster.gif" width="180"></td>
+    <td align="center"><b>005 – Aswang</b><br><img src="assets/monster_gifs/monster_gifs/4_aswang.gif" width="180"></td>
+    <td align="center"><b>006 – Manananggal</b><br><img src="assets/monster_gifs/monster_gifs/5_manananggal.gif" width="180"></td>
+    <td align="center"><b>007 – Kapre</b><br><img src="assets/monster_gifs/monster_gifs/6_kapre.gif" width="180"></td>
+    <td align="center"><b>008 – Tikbalang</b><br><img src="assets/monster_gifs/monster_gifs/7_tikbalang.gif" width="180"></td>
   </tr>
 </table>
----
+
+<hr />
+
+<h2>📸 Sample Screenshots and Highlights</h2>
+
+<p>Captured from the desktop build of Dungeonbound.</p>
+
+<div align="center">
+  <h3>Start</h3>
+  <p>Click start before entering the labyrinth.</p>
+  <p align="center">
+    <img src="assets/For Readme/58c4017f-a496-43b4-84db-a484ecfca143.jpg" alt="Language Selection Screen" width="600" />
+  </p>
+
+  <h3>Account Login &amp; Sign Up</h3>
+  <p>Log in or create an account to save your Bestiary unlocks and personal settings.</p>
+  <p align="center">
+    <img src="assets/For Readme/d37d561c-cd30-492a-91b6-b6b386da23f8.jpg" alt="Account Login Screen" width="600" />
+  </p>
+
+  <h3>Title &amp; Start Menu</h3>
+  <p>Start your adventure, browse the Bestiary Wiki, adjust settings, or exit the game.</p>
+  <p align="center">
+    <img src="assets/For Readme/31b20acb-ff7f-462b-8733-0d5362d2891f.jpg" alt="Title and Start Menu" width="600" />
+  </p>
+
+  <h3>Tutorial &amp; Loading Screen</h3>
+  <p>Transition screen displayed while loading dungeon maps, creatures, and audio assets.</p>
+  <p align="center">
+    <img src="assets/For Readme/1a8049e8-36bf-4d43-abdc-7af585845f45.jpg" alt="Tutorial and Story Dialogue" width="600" />
+  </p>
+
+  <h3>Dungeon Exploration &amp; Boss Defeat — Manananggal Card Unlock</h3>
+  <p>Defeating the Manananggal reveals and unlocks its official folklore card, adding the creature to your Bestiary.</p>
+  <p align="center">
+    <img src="assets/For Readme/459b2669-0822-4946-bcf7-4970884c6a5f.jpg" alt="Dungeon Exploration and Combat" width="600" />
+  </p>
+
+  <h3>Wiki Menu (Bestiary)</h3>
+  <p>Browse unlocked Philippine folklore creature cards to read their stories, origins.</p>
+  <p align="center">
+    <img src="assets/For Readme/393e6095-d833-47ab-a3b1-3f9f50c11033.jpg" alt="Boss Chamber Encounter" width="600" />
+    <img src="assets/For Readme/a28cbe74-2a32-4755-ae50-b68623c74e87.jpg" alt="In-Game Bestiary Wiki" width="600" />
+     <img src="assets/For Readme/6b172ed4-e616-41b7-8579-c847c5195d42.jpg" alt="Settings and Controls" width="600" />
+  </p>
+
+</div>
 
 ## Team NPC
 
