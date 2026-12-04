@@ -225,8 +225,8 @@ Meet the mythical creatures featured in Dungeonbound! Each monster has its own a
     <img src="assets/For Readme/1a8049e8-36bf-4d43-abdc-7af585845f45.jpg" alt="Tutorial and Story Dialogue" width="600" />
   </p>
 
-  <h3>Dungeon Exploration &amp; Boss Defeat — Aswang Card Unlock</h3>
-  <p>Defeating the Aswang reveals and unlocks its official folklore card, adding the creature to your Bestiary.</p>
+  <h3>Dungeon Exploration &amp; Boss Defeat — Manananggal Card Unlock</h3>
+  <p>Defeating the Manananggal reveals and unlocks its official folklore card, adding the creature to your Bestiary.</p>
   <p align="center">
     <img src="assets/For Readme/459b2669-0822-4946-bcf7-4970884c6a5f.jpg" alt="Dungeon Exploration and Combat" width="600" />
   </p>
