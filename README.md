@@ -201,53 +201,44 @@ Meet the mythical creatures featured in Dungeonbound! Each monster has its own a
 <p>Captured from the desktop build of Dungeonbound.</p>
 
 <div align="center">
-  <h3>Language Selection</h3>
-  <p>Choose between English and Tagalog before entering the labyrinth.</p>
+  <h3>Start</h3>
+  <p>Click start before entering the labyrinth.</p>
   <p align="center">
-    <img src="assets/6b172ed4-e616-41b7-8579-c847c5195d42.jpe" alt="Language Selection Screen" width="600" />
+    <img src="assets/For Readme/58c4017f-a496-43b4-84db-a484ecfca143.jpg" alt="Language Selection Screen" width="600" />
   </p>
 
   <h3>Account Login &amp; Sign Up</h3>
   <p>Log in or create an account to save your Bestiary unlocks and personal settings.</p>
   <p align="center">
-    <img src="For%20Readme/58c4017f-a496-43b4-84db-a484ecfca143.jpe" alt="Account Login Screen" width="600" />
+    <img src="assets/For Readme/d37d561c-cd30-492a-91b6-b6b386da23f8.jpg" alt="Account Login Screen" width="600" />
   </p>
 
   <h3>Title &amp; Start Menu</h3>
   <p>Start your adventure, browse the Bestiary Wiki, adjust settings, or exit the game.</p>
   <p align="center">
-    <img src="For%20Readme/1a8049e8-36bf-4d43-abdc-7af585845f45.jpe" alt="Title and Start Menu" width="600" />
+    <img src="assets/For Readme/31b20acb-ff7f-462b-8733-0d5362d2891f.jpg" alt="Title and Start Menu" width="600" />
   </p>
 
-  <h3>Tutorial &amp; Story Dialogue</h3>
-  <p>Learn movement and combat basics through guided dialogue and your first encounter.</p>
+  <h3>Tutorial &amp; Loading Screen</h3>
+  <p>Transition screen displayed while loading dungeon maps, creatures, and audio assets.</p>
   <p align="center">
-    <img src="For%20Readme/393e6095-d833-47ab-a3b1-3f9f50c11033.jpe" alt="Tutorial and Story Dialogue" width="600" />
+    <img src="assets/For Readme/1a8049e8-36bf-4d43-abdc-7af585845f45.jpg" alt="Tutorial and Story Dialogue" width="600" />
   </p>
 
-  <h3>Dungeon Exploration &amp; Combat</h3>
-  <p>Battle mythical creatures in real-time combat while navigating stone chambers and traps.</p>
+  <h3>Dungeon Exploration &amp; Boss Defeat — Aswang Card Unlock</h3>
+  <p>Defeating the Aswang reveals and unlocks its official folklore card, adding the creature to your Bestiary.</p>
   <p align="center">
-    <img src="For%20Readme/6b172ed4-e616-41b7-8579-c847c5195d42.jpe" alt="Dungeon Exploration and Combat" width="600" />
+    <img src="assets/For Readme/459b2669-0822-4946-bcf7-4970884c6a5f.jpg" alt="Dungeon Exploration and Combat" width="600" />
   </p>
 
-  <h3>Boss Chamber Encounter</h3>
-  <p>Face formidable folklore bosses and returning reinforcements across deeper stages.</p>
+  <h3>Wiki Menu (Bestiary)</h3>
+  <p>Browse unlocked Philippine folklore creature cards to read their stories, origins.</p>
   <p align="center">
-    <img src="For%20Readme/a28cbe74-2a32-4755-ae50-b68623c74e87.jpe" alt="Boss Chamber Encounter" width="600" />
+    <img src="assets/For Readme/393e6095-d833-47ab-a3b1-3f9f50c11033.jpg" alt="Boss Chamber Encounter" width="600" />
+    <img src="assets/For Readme/a28cbe74-2a32-4755-ae50-b68623c74e87.jpg" alt="In-Game Bestiary Wiki" width="600" />
+     <img src="assets/For Readme/6b172ed4-e616-41b7-8579-c847c5195d42.jpg" alt="Settings and Controls" width="600" />
   </p>
 
-  <h3>In-Game Bestiary (Wiki)</h3>
-  <p>Inspect unlocked creature cards and read folklore lore and stats in English or Tagalog.</p>
-  <p align="center">
-    <img src="For%20Readme/459b2669-0822-4946-bcf7-4970884c6a5f.jpe" alt="In-Game Bestiary Wiki" width="600" />
-  </p>
-
-  <h3>Settings &amp; Controls</h3>
-  <p>Customize audio, fullscreen display, and game preferences at any time.</p>
-  <p align="center">
-    <img src="For%20Readme/d37d561c-cd30-492a-91b6-b6b386da23f8.jpe" alt="Settings and Controls" width="600" />
-  </p>
 </div>
 
 ## Team NPC
