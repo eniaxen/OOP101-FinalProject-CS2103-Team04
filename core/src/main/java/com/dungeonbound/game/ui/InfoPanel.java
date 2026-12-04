@@ -66,6 +66,7 @@ public class InfoPanel {
     private float circleCenterX = 0f;
     private float circleCenterY = 0f;
     private float s = 1f;
+    private float lastHw = 960f; // for drawing the edge tab when hidden
 
     public void toggleHidden() {
         hidden = !hidden;
@@ -76,14 +77,17 @@ public class InfoPanel {
     }
 
     public void layout(float hw, float hh) {
+        lastHw = hw;
         s = Math.max(1f, hh / 540f);
         boxW = 280f * s;
         boxH = 72f * s;
         circleRadius = 28f * s;
 
         float rightMargin = 16f * s;
+        // Shown: panel fully on screen, medallion just inside the right edge
         float shownX = hw - rightMargin - boxW - (circleRadius * 0.70f);
-        float hideX = hw - 22f * s; // leaves a small tab on screen edge
+        // Hidden: slide the whole panel (box + medallion) fully off the right edge
+        float hideX = hw + circleRadius + 12f * s;
 
         targetX = hidden ? hideX : shownX;
         if (currentX < 0f) currentX = targetX;
@@ -95,7 +99,7 @@ public class InfoPanel {
         targetY = bossAwake ? (hh - boxH - 52f * s) : (hh - boxH - 12f * s);
         float rightMargin = 16f * s;
         float shownX = hw - rightMargin - boxW - (circleRadius * 0.70f);
-        float hideX = hw - 22f * s;
+        float hideX = hw + circleRadius + 12f * s;
         targetX = hidden ? hideX : shownX;
 
         currentX = MathUtils.lerp(currentX, targetX, Math.min(1f, dt * 10f));
@@ -104,12 +108,14 @@ public class InfoPanel {
         circleCenterX = currentX + boxW;
         circleCenterY = currentY + boxH / 2f;
 
-        // Click to toggle when clicking tab area
+        // Click the thin edge tab to toggle (works while hidden or shown)
         if (Gdx.input.justTouched()) {
             float mx = Gdx.input.getX();
-            float my = hh - Gdx.input.getY(); // flip Y
-            // Tab bounds when hidden or top-right toggle area
-            if (hidden && mx >= hw - 30f * s && my >= currentY && my <= currentY + boxH) {
+            float my = hh - Gdx.input.getY(); // flip Y (screen → world-up)
+            boolean onTab = mx >= hw - 28f * s
+                    && my >= currentY - 4f * s
+                    && my <= currentY + boxH + 4f * s;
+            if (onTab) {
                 toggleHidden();
             }
         }
@@ -128,6 +134,26 @@ public class InfoPanel {
         // ---- 1. SHAPES PASS ----
         Gdx.gl.glEnable(GL20.GL_BLEND);
         shape.begin(ShapeRenderer.ShapeType.Filled);
+
+        // While hidden (or mid-slide off), only draw the edge pull-tab so [H] / click can restore it.
+        if (hidden) {
+            float tabW = 12f * s;
+            float tabH = bh - 16f * s;
+            float tabX = lastHw - tabW;
+            float tabY = by + 8f * s;
+            shape.setColor(0f, 0f, 0f, 0.40f);
+            shape.rect(tabX - 2f * s, tabY - 2f * s, tabW + 4f * s, tabH + 4f * s);
+            shape.setColor(BOX_FILL);
+            shape.rect(tabX, tabY, tabW, tabH);
+            shape.setColor(BOX_BORDER);
+            shape.rect(tabX, tabY, 2f * s, tabH);
+            shape.rect(tabX + tabW - 2f * s, tabY, 2f * s, tabH);
+            shape.rect(tabX, tabY, tabW, 2f * s);
+            shape.rect(tabX, tabY + tabH - 2f * s, tabW, 2f * s);
+            shape.end();
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+            return;
+        }
 
         // Box shadow
         shape.setColor(0f, 0f, 0f, 0.45f);
@@ -242,12 +268,6 @@ public class InfoPanel {
         // Red fill
         shape.setColor(MINI_BADGE_FILL);
         shape.circle(miniX, miniY, miniR, 16);
-
-        // If hidden, draw a visible tab handle
-        if (hidden) {
-            shape.setColor(BOX_BORDER);
-            shape.rect(bx - 4f * s, by, 4f * s, bh);
-        }
 
         shape.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
