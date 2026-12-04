@@ -251,6 +251,38 @@ Meet the mythical creatures featured in Dungeonbound! Each monster has its own a
 
 ---
 
+<h2>🙏 Acknowledgments</h2>
+
+<p>We would like to express our sincere gratitude to the following people and tools that made <strong>Dungeonbound: The Filipino Labyrinth</strong> possible:</p>
+
+<ul>
+  <li><strong>Ma'am Fatima</strong> — Our OOP 101 instructor, for her continuous guidance, patience, feedback, and encouragement throughout the development of this final project.</li>
+  <li><strong>AI Development Assistants (ChatGPT &amp; Claude)</strong> — Used as supplementary tools for debugging, code refactoring, architectural brainstorming, and documentation refinement during development.</li>
+  <li><strong>libGDX Framework</strong> — For providing the open-source Java game development framework powering the game.</li>
+</ul>
+
+<hr />
+
+<h2>📚 References</h2>
+
+<p>The creature lore, descriptions, and cultural context featured in the in-game Bestiary/Wiki were researched using the following Philippine folklore sources:</p>
+
+<ul>
+  <li><strong>The Aswang Project — Tiyanak:</strong> <a href="https://www.aswangproject.com/tiyanak/">https://www.aswangproject.com/tiyanak/</a></li>
+  <li><strong>The Aswang Project — Aswang:</strong> <a href="https://www.aswangproject.com/the-aswang-complex/">https://www.aswangproject.com/the-aswang-complex/</a></li>
+  <li><strong>The Aswang Project — Manananggal:</strong> <a href="https://www.aswangproject.com/manananggal-wakwak/">https://www.aswangproject.com/manananggal-wakwak/</a></li>
+  <li><strong>The Aswang Project — Kapre:</strong> <a href="https://www.aswangproject.com/kapre/">https://www.aswangproject.com/kapre/</a></li>
+  <li><strong>The Aswang Project — Tikbalang:</strong> <a href="https://www.aswangproject.com/tikbalang/">https://www.aswangproject.com/tikbalang/</a></li>
+  <li><strong>The Aswang Project — Balbal:</strong> <a href="https://www.aswangproject.com/philippine-ghouls/">https://www.aswangproject.com/philippine-ghouls/</a></li>
+  <li><strong>The Aswang Project — Amalanhig:</strong> <a href="https://www.aswangproject.com/maranhig/">https://www.aswangproject.com/maranhig/</a></li>
+  <li><strong>The Aswang Project — Philippine Mythology Reference:</strong> <a href="https://www.aswangproject.com/philippine-mythology-deities-creatures-heroes/">https://www.aswangproject.com/philippine-mythology-deities-creatures-heroes/</a></li>
+  <li><strong>The Aswang Project — Creatures &amp; Spirits:</strong> <a href="https://www.aswangproject.com/creatures/">https://www.aswangproject.com/creatures/</a></li>
+  <li><strong>Berberoka — Wikipedia:</strong> <a href="https://en.wikipedia.org/wiki/Berberoka">https://en.wikipedia.org/wiki/Berberoka</a></li>
+  <li><strong>Berberoka — Old Belief:</strong> <a href="https://oldbelief.com/filipino/berberoka/">https://oldbelief.com/filipino/berberoka/</a></li>
+  <li><strong>Berberoka — Mythlok:</strong> <a href="https://mythlok.com/beings/berberoka/">https://mythlok.com/beings/berberoka/</a></li>
+  <li><strong>Berberoka — Filipino Folklore Source (FilipiKnow):</strong> <a href="https://filipiknow.net/top-10-terrifying-philippine-mythical-creatures/">https://filipiknow.net/top-10-terrifying-philippine-mythical-creatures/</a></li>
+</ul>
+
 ## 🛡️ Intellectual Property & Assets Notice
 
 All original pixel art, character animations, folklore monster cards, UI layouts, and audio design in this repository were created specifically for **DungeonBound** (OOP101 Final Project, CS2103 Team 04).
