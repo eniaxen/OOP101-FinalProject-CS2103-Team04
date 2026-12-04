@@ -193,7 +193,62 @@ Meet the mythical creatures featured in Dungeonbound! Each monster has its own a
     <td align="center"><b>008 – Tikbalang</b><br><img src="assets/monster_gifs/monster_gifs/7_tikbalang.gif" width="180"></td>
   </tr>
 </table>
----
+
+<hr />
+
+<h2>📸 Sample Screenshots and Highlights</h2>
+
+<p>Captured from the desktop build of Dungeonbound.</p>
+
+<div align="center">
+  <h3>Language Selection</h3>
+  <p>Choose between English and Tagalog before entering the labyrinth.</p>
+  <p align="center">
+    <img src="For%20Readme/31b20acb-ff7f-462b-8733-0d5362d2891f.jpe" alt="Language Selection Screen" width="600" />
+  </p>
+
+  <h3>Account Login &amp; Sign Up</h3>
+  <p>Log in or create an account to save your Bestiary unlocks and personal settings.</p>
+  <p align="center">
+    <img src="For%20Readme/58c4017f-a496-43b4-84db-a484ecfca143.jpe" alt="Account Login Screen" width="600" />
+  </p>
+
+  <h3>Title &amp; Start Menu</h3>
+  <p>Start your adventure, browse the Bestiary Wiki, adjust settings, or exit the game.</p>
+  <p align="center">
+    <img src="For%20Readme/1a8049e8-36bf-4d43-abdc-7af585845f45.jpe" alt="Title and Start Menu" width="600" />
+  </p>
+
+  <h3>Tutorial &amp; Story Dialogue</h3>
+  <p>Learn movement and combat basics through guided dialogue and your first encounter.</p>
+  <p align="center">
+    <img src="For%20Readme/393e6095-d833-47ab-a3b1-3f9f50c11033.jpe" alt="Tutorial and Story Dialogue" width="600" />
+  </p>
+
+  <h3>Dungeon Exploration &amp; Combat</h3>
+  <p>Battle mythical creatures in real-time combat while navigating stone chambers and traps.</p>
+  <p align="center">
+    <img src="For%20Readme/6b172ed4-e616-41b7-8579-c847c5195d42.jpe" alt="Dungeon Exploration and Combat" width="600" />
+  </p>
+
+  <h3>Boss Chamber Encounter</h3>
+  <p>Face formidable folklore bosses and returning reinforcements across deeper stages.</p>
+  <p align="center">
+    <img src="For%20Readme/a28cbe74-2a32-4755-ae50-b68623c74e87.jpe" alt="Boss Chamber Encounter" width="600" />
+  </p>
+
+  <h3>In-Game Bestiary (Wiki)</h3>
+  <p>Inspect unlocked creature cards and read folklore lore and stats in English or Tagalog.</p>
+  <p align="center">
+    <img src="For%20Readme/459b2669-0822-4946-bcf7-4970884c6a5f.jpe" alt="In-Game Bestiary Wiki" width="600" />
+  </p>
+
+  <h3>Settings &amp; Controls</h3>
+  <p>Customize audio, fullscreen display, and game preferences at any time.</p>
+  <p align="center">
+    <img src="For%20Readme/d37d561c-cd30-492a-91b6-b6b386da23f8.jpe" alt="Settings and Controls" width="600" />
+  </p>
+</div>
 
 ## Team NPC
 
