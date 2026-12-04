@@ -182,7 +182,7 @@ Meet the mythical creatures featured in Dungeonbound! Each monster has its own a
 <table>
   <tr>
     <td align="center"><b>001 – Tiyanak</b><br><img src="assets/monster_gifs/monster_gifs/8_additional_monster.gif" width="180"></td>
-    <td align="center"><b>002 – Berberoka</b><br><img src="assets/monster_gifs/monster_gifs/2_berberoka.gif" width="180"></td>
+    <td align="center"><b>002 – Berberoka</b><br><img src="assets/monster_gifs/monster_gifs/berberoka.gif" width="180"></td>
     <td align="center"><b>003 – Amalanhig</b><br><img src="assets/monsters/3_amalanhig.gif" width="180"></td>
     <td align="center"><b>004 – Aswang</b><br><img src="assets/monsters/4_aswang.gif" width="180"></td>
   </tr>
