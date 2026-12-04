@@ -1,5 +1,6 @@
 package com.dungeonbound.game.screens;
 
+import com.dungeonbound.game.database.DatabaseManager;
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Screen;
@@ -350,12 +351,26 @@ public class SignUpScreen implements Screen {
      * PLACEHOLDER: walang totoong backend. Palitan ang laman ng iyong register call,
      * tapos tawagin ang onSignUpSuccess() o onSignUpFailed(message).
      */
-    private void onSignUpSubmit() {
-        Gdx.app.log("SignUpScreen", "onSignUpSubmit user=" + inputUsername.getText().trim());
-        stage.addAction(Actions.sequence(
-                Actions.delay(1.5f), // fake network wait
-                Actions.run(this::onSignUpSuccess)));
-    }
+   private void onSignUpSubmit() {
+    final String username = inputUsername.getText().trim();
+    final String password = inputPassword.getText();
+
+    Thread databaseThread = new Thread(() -> {
+        final DatabaseManager.RegistrationResult result =
+                DatabaseManager.registerUser(username, password);
+
+        Gdx.app.postRunnable(() -> {
+            if (result.success) {
+                onSignUpSuccess();
+            } else {
+                onSignUpFailed(result.message);
+            }
+        });
+    }, "DungeonBound-SignUp-Database");
+
+    databaseThread.setDaemon(true);
+    databaseThread.start();
+}
 
     private void onSignUpSuccess() {
         setLoading(false);

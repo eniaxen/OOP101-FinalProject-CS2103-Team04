@@ -27,6 +27,8 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.JsonReader;
+import com.badlogic.gdx.utils.Json;
+import com.dungeonbound.game.database.DatabaseManager;
 import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
 
@@ -71,6 +73,17 @@ import com.dungeonbound.game.story.WikiProgress;
  * Ported to libGDX using map.json, tile atlas, player strips, and enemy PNG atlases.
  */
 public class GameScreen implements Screen {
+
+    /** Serializable account progress. Kept separate from transient combat/animation state. */
+    public static class GameSaveData {
+        public int dungeonStage, playerLevel, xp, maxHp, attack, magicAttack, coins, enemiesDefeated;
+        public float hp, mp, playerX, playerY;
+        public boolean tutorialMap, named, questReceived, questSeen, rewardClaimed, scrollGiven;
+        public boolean followedGuide, exploredDungeon, firstEncounterReady, journeyStarted, journeyArea, journeyContinue;
+        public String playerName = "Bayani", difficulty = "Intermediate";
+        public String[] itemNames;
+        public int[] itemCounts;
+    }
 
     private static final int TILE = 16;
     private static final float VIEW_W = 960f;
@@ -262,6 +275,9 @@ public class GameScreen implements Screen {
     private boolean gameWon = false;
     private boolean gameOver = false;
     private boolean disposed = false;
+    private float progressSaveTimer = 0f;
+    private boolean progressSaveRunning = false;
+    private GameSaveData loadedProgress;
     // ---- Audio state ----
     private float footstepTimer = 0f;
     private static final float FOOTSTEP_INTERVAL = 0.3f;
@@ -376,6 +392,30 @@ public class GameScreen implements Screen {
     }
 
     private void init() {
+        // Load this account's saved data before choosing which map/stage to construct.
+        try {
+            String savedJson = DatabaseManager.loadPlayerProgress();
+            if (savedJson != null && !savedJson.trim().isEmpty()) {
+                loadedProgress = new Json().fromJson(GameSaveData.class, savedJson);
+            }
+
+            // Keep tutorial completion separately from the autosaved game snapshot.
+            // An older background autosave must never send a completed account back
+            // into the tutorial by writing tutorialMap=true over newer progress.
+            boolean tutorialCompleted = DatabaseManager.isTutorialCompleted();
+            if (loadedProgress != null) {
+                inTutorialMap = loadedProgress.tutorialMap && !tutorialCompleted;
+                if (!loadedProgress.tutorialMap) {
+                    DatabaseManager.markTutorialCompleted();
+                }
+            } else {
+                inTutorialMap = !tutorialCompleted;
+            }
+        } catch (Exception e) {
+            Gdx.app.error("GameScreen", "Could not read saved progress; starting a fresh session.", e);
+            loadedProgress = null;
+        }
+
         Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pm.setColor(Color.WHITE);
         pm.fill();
@@ -397,7 +437,7 @@ public class GameScreen implements Screen {
 
         loadMap();
         loadPlayer();
-        beginLevel(0);
+        beginLevel(loadedProgress != null ? Math.max(0, Math.min(loadedProgress.dungeonStage, StageConfig.AREAS.length - 1)) : 0);
 
         uiFont = HudStyle.createFont();
         playerHud = new PlayerHud(uiFont);
@@ -427,6 +467,7 @@ public class GameScreen implements Screen {
             }
             story.setGuideTour(tour);
         }
+        if (loadedProgress != null) applySavedProgress(loadedProgress);
         buttons = new ActionButtons(hudViewport);
         fireballs = new Fireballs();
         portrait = new TextureRegion(playerFrames.get("downDetail")[0], 22, 28, 56, 56); // head and shoulders
@@ -661,6 +702,9 @@ public class GameScreen implements Screen {
     private void enterMainDungeon() {
         if (!inTutorialMap) return;
         inTutorialMap = false;
+        // Persist completion in its own account-level record so normal autosaves
+        // cannot accidentally restore tutorialMap=true later.
+        DatabaseManager.markTutorialCompleted();
         story.dismissGuide();
         zoom = 1.0f;          // the tutorial forces a close-up camera; the main dungeon starts at the normal zoom
         portalOpen = 0f;
@@ -669,6 +713,8 @@ public class GameScreen implements Screen {
         beginLevel(0);
         // Player small room + Aswang left-top (separate) already set by beginLevel / BossType
         if (level == StageConfig.WITH_BOSS_STAGE) spawnStageSmalls(level);
+        // Also update the full save snapshot immediately after leaving the tutorial.
+        saveProgressNow();
     }
 
     /**
@@ -1119,7 +1165,11 @@ public class GameScreen implements Screen {
         }
 
         // story flow: intro dialogue, quest panel, scroll / shop trip. The level-up window counts as an open window.
-        story.startIntroOnce();
+        // Only start the opening scene for a first-time player in the tutorial.
+        // Never replay it in the main dungeon or for a saved, already-named player.
+        if (inTutorialMap && (loadedProgress == null || !loadedProgress.named)) {
+            story.startIntroOnce();
+        }
         story.setDeathScenePlaying(anyEnemyDying());   // Norsh's goodbye waits until the death animation is over
         story.update(dt, inventory.isOpen() || levelUpWindow.isOpen(), px, py);
         pesos = story.state.coins;
@@ -2040,6 +2090,83 @@ public class GameScreen implements Screen {
         batch.setColor(Color.WHITE);
     }
 
+    private static final String[] SAVED_ITEM_NAMES = {
+        "Yellow Potion", "Itak", "Sibat", "SkyFlakes", "Buns", "Kape", "Siopao",
+        "Balot", "Red Potion", "Green Potion", "Balisong", "Kalis", "Kampilan"
+    };
+
+    private GameSaveData createSaveData() {
+        if (story == null || inventory == null) return null;
+        GameSaveData data = new GameSaveData();
+        data.dungeonStage = level; data.tutorialMap = inTutorialMap;
+        data.playerLevel = story.stats.level; data.xp = story.stats.xp;
+        data.hp = playerHp; data.maxHp = playerMaxHp; data.mp = playerMp;
+        // The final-boss arena is its own map: its coordinates mean nothing in the dungeon, so no position is
+        // stored there (0 = applySavedProgress keeps the normal spawn point).
+        boolean inFinalBattle = inBossArena || finalPhase != FinalPhase.NONE;
+        data.playerX = inFinalBattle ? 0f : px; data.playerY = inFinalBattle ? 0f : py;
+        data.attack = playerAtk; data.magicAttack = playerMatk;
+        data.coins = story.state.coins; data.enemiesDefeated = story.state.enemiesDefeated;
+        data.playerName = story.state.playerName; data.named = story.state.named;
+        data.difficulty = story.state.difficulty;
+        data.questReceived = story.state.questReceived; data.questSeen = story.state.questSeen;
+        data.rewardClaimed = story.state.rewardClaimed; data.scrollGiven = story.state.scrollGiven;
+        data.followedGuide = story.state.followedGuide; data.exploredDungeon = story.state.exploredDungeon;
+        data.firstEncounterReady = story.state.firstEncounterReady;
+        data.journeyStarted = story.state.journeyStarted; data.journeyArea = story.state.journeyArea;
+        data.journeyContinue = story.state.journeyContinue;
+        data.itemNames = SAVED_ITEM_NAMES.clone(); data.itemCounts = new int[SAVED_ITEM_NAMES.length];
+        for (int i = 0; i < SAVED_ITEM_NAMES.length; i++) data.itemCounts[i] = inventory.getCount(SAVED_ITEM_NAMES[i]);
+        return data;
+    }
+
+    private void applySavedProgress(GameSaveData data) {
+        if (data == null || story == null || inventory == null) return;
+        story.stats.level = Math.max(1, data.playerLevel); story.stats.xp = Math.max(0, data.xp);
+        knownLevel = story.stats.level;
+        playerMaxHp = Math.max(BASE_HP, data.maxHp); playerHp = Math.max(0f, Math.min(playerMaxHp, data.hp));
+        playerMp = Math.max(0f, Math.min(playerMaxMp, data.mp));
+        if (data.playerX > 0f && data.playerY > 0f) { px = data.playerX; py = data.playerY; updateCamera(true); }
+        playerAtk = Math.max(BASE_ATK, data.attack); playerMatk = Math.max(BASE_MATK, data.magicAttack);
+        story.state.coins = Math.max(0, data.coins); pesos = story.state.coins;
+        story.state.enemiesDefeated = Math.max(0, data.enemiesDefeated);
+        if (data.playerName != null) story.state.playerName = data.playerName;
+        story.state.named = data.named; if (data.difficulty != null) story.state.difficulty = data.difficulty;
+        story.state.questReceived = data.questReceived; story.state.questSeen = data.questSeen;
+        story.state.rewardClaimed = data.rewardClaimed; story.state.scrollGiven = data.scrollGiven;
+        story.state.followedGuide = data.followedGuide; story.state.exploredDungeon = data.exploredDungeon;
+        story.state.firstEncounterReady = data.firstEncounterReady;
+        story.state.journeyStarted = data.journeyStarted; story.state.journeyArea = data.journeyArea;
+        story.state.journeyContinue = data.journeyContinue;
+        if (data.itemNames != null && data.itemCounts != null) {
+            for (int i = 0; i < Math.min(data.itemNames.length, data.itemCounts.length); i++) {
+                String name = data.itemNames[i]; int target = Math.max(0, data.itemCounts[i]);
+                int current = inventory.getCount(name);
+                if (target > current) inventory.addItem(name, target - current);
+                else if (current > target) inventory.removeItem(name, current - target);
+            }
+        }
+    }
+
+    private void saveProgressAsync() {
+        if (progressSaveRunning || DatabaseManager.getActiveUsername() == null) return;
+        final GameSaveData data = createSaveData();
+        if (data == null) return;
+        final String json = new Json().toJson(data);
+        progressSaveRunning = true;
+        Thread thread = new Thread(() -> {
+            DatabaseManager.savePlayerProgress(json);
+            Gdx.app.postRunnable(() -> progressSaveRunning = false);
+        }, "DungeonBound-Progress-Save");
+        thread.setDaemon(true); thread.start();
+    }
+
+    private void saveProgressNow() {
+        if (DatabaseManager.getActiveUsername() == null) return;
+        GameSaveData data = createSaveData();
+        if (data != null) DatabaseManager.savePlayerProgress(new Json().toJson(data));
+    }
+
     @Override
     public void show() {
         InputMultiplexer input = new InputMultiplexer();
@@ -2081,7 +2208,7 @@ public class GameScreen implements Screen {
         }
         if (DungeonBound.consumeTutorialReplay()) {
             story.replayTutorial();
-        } else {
+        } else if (inTutorialMap && (loadedProgress == null || !loadedProgress.named)) {
             story.startIntroOnce();
         }
         // Start battle BGM + ambience when entering GameScreen
@@ -2213,6 +2340,11 @@ public class GameScreen implements Screen {
         float dt = Math.min(delta, 1f / 30f);
         AudioManager.getInstance().update(dt);
         updateGame(dt);
+        progressSaveTimer += dt;
+        if (progressSaveTimer >= 12f) {
+            progressSaveTimer = 0f;
+            saveProgressAsync();
+        }
 
         // Story eye-open: world + intro dialogue are already running underneath the lids
         if (!storyEyeDone) {
@@ -2922,6 +3054,7 @@ public class GameScreen implements Screen {
     public void dispose() {
         if (disposed) return;
         disposed = true;
+        saveProgressNow();
         if (levelUpWindow != null) {
             levelUpWindow.dispose();
         }

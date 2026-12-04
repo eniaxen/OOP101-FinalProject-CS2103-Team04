@@ -1,5 +1,7 @@
 package com.dungeonbound.game.screens;
 
+import com.dungeonbound.game.database.DatabaseManager;
+import com.dungeonbound.game.story.WikiProgress;
 import com.badlogic.gdx.Application.ApplicationType;
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
@@ -357,25 +359,30 @@ public class LoginScreen implements Screen {
     }
 
     /** PLACEHOLDER: walang tunay na backend. Password na mas maikli sa 4 = fail. */
-    private void onLoginSubmit() {
-        final String username = inputUsername.getText().trim();
-        final String password = inputPassword.getText();
-        final boolean remember = chkRememberMe.isChecked();
-        Gdx.app.log("LoginScreen", "onLoginSubmit user=" + username + " remember=" + remember);
+  private void onLoginSubmit() {
+    final String username = inputUsername.getText().trim();
+    final String password = inputPassword.getText();
 
-        stage.addAction(Actions.sequence(
-                Actions.delay(1.5f),
-                Actions.run(() -> {
-                    if (password.length() < 4) {
-                        onLoginFailed(Strings.errInvalidLogin());
-                    } else {
-                        onLoginSuccess();
-                    }
-                })));
-    }
+    Thread databaseThread = new Thread(() -> {
+        final DatabaseManager.LoginResult result =
+                DatabaseManager.loginUser(username, password);
+
+        Gdx.app.postRunnable(() -> {
+            if (result.success) {
+                onLoginSuccess();
+            } else {
+                onLoginFailed(result.message);
+            }
+        });
+    }, "DungeonBound-Login-Database");
+
+    databaseThread.setDaemon(true);
+    databaseThread.start();
+}
 
     private void onLoginSuccess() {
     setLoading(false);
+    WikiProgress.setUser(inputUsername.getText().trim());
     game.setScreen(new StartMenuScreen(game));
 }
 
