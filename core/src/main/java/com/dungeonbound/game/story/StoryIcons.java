@@ -95,16 +95,10 @@ public class StoryIcons implements Disposable {
         if (qk > 0f) {
             batch.draw(texStar, q.x + q.width * 0.1f, q.y + q.height * 0.1f, q.width * 0.8f, q.height * 0.8f);
             chip(batch, font, "Q", q);
-            if (st.hasNewBadge()) {                                   // pulsing NEW badge + text
+            if (st.hasNewBadge()) {                                   // pulsing NEW badge (art only — no extra text)
                 float pulse = 1f + 0.12f * (float) Math.sin(time * 8f);
                 float bw = q.width * 1.15f * pulse, bh = bw * texBadge.getHeight() / Math.max(1, texBadge.getWidth());
                 batch.draw(texBadge, q.x + q.width - bw * 0.65f, q.y + q.height - bh * 0.45f, bw, bh);
-                // Fallback readable "NEW" so the indicator is obvious even if badge art is tiny
-                HudStyle.setPx(font, 10f * s * pulse);
-                HudStyle.drawCentered(batch, font, "NEW",
-                        q.x + q.width * 0.78f,
-                        q.y + q.height * 0.88f,
-                        HudStyle.GOLD);
             }
         }
         if (sk > 0f) {
