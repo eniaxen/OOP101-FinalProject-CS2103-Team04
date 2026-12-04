@@ -134,13 +134,15 @@ OOP101-FinalProject-CS2103-Team04/
 │   ├── map/                # Active tilemap (map.json, tiles, DoorAnimation)
 │   ├── player/             # Player walk/sword strips + portrait
 │   ├── enemies/            # Boss atlas + small/
-│   ├── items/              # Consumables and weapons
+│   ├── items/              # Item icons (foods, potions, weapons)
+│   │   └── consumables/    # Eat/drink animation strips + timing.txt
 │   ├── projectiles/        # fireball.png, etc.
 │   ├── ui/                 # Menus, frames, story/, hud/
 │   ├── title/              # Title-screen art
 │   ├── wiki/               # Packed bestiary atlas (runtime)
 │   ├── wiki-src/           # Editable bestiary card and animation art
 │   └── _legacy/            # Old map.png / map_walkable (not used by active map)
+│
 ├── core/src/main/java/com/dungeonbound/game/
 │   ├── DungeonBound.java   # Application entry point
 │   ├── assets/             # Shared asset loading and disposal
@@ -148,9 +150,10 @@ OOP101-FinalProject-CS2103-Team04/
 │   ├── entities/           # Player, projectiles, and enemy types
 │   ├── ai/                 # Enemy behavior and movement patterns
 │   ├── world/              # Map, doors, collision, and stage configuration
-│   ├── ui/                 # HUD, inventory, controls, and interface components
-│   ├── story/              # Dialogue, quests, tutorial, and bestiary progress
+│   ├── ui/                 # Inventory, QuestPanel, ShopView, PlayerHud, controls
+│   ├── story/              # QuestState, StoryDirector, StoryIcons, dialogue, tutorial
 │   └── audio/              # Music and sound management
+│
 ├── lwjgl3/                 # Desktop launcher
 ├── gradle/
 ├── build.gradle
@@ -158,6 +161,7 @@ OOP101-FinalProject-CS2103-Team04/
 ├── gradle.properties
 ├── ReadmeAnimation.gif
 └── README.md
+
 ```
 
 ---
