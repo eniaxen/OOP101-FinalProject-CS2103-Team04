@@ -1,1 +1,10 @@
 *.class
+.gradle/
+core/build/
+lwjgl3/build/
+core/src/main/java/com/dungeonbound/game.zip
+
+.gradle/
+core/build/
+lwjgl3/build/
+core/src/main/java/com/dungeonbound/game.zip
