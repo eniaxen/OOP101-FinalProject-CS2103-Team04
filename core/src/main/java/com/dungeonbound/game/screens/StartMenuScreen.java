@@ -143,8 +143,12 @@ public class StartMenuScreen implements Screen {
         p.size = size;
         p.minFilter = Texture.TextureFilter.Linear;
         p.magFilter = Texture.TextureFilter.Linear;
-        p.characters = FreeTypeFontGenerator.DEFAULT_CHARS;
-        return gen.generateFont(p);
+        p.characters = FreeTypeFontGenerator.DEFAULT_CHARS + " \u20B1—–…•·₱";
+        BitmapFont font = gen.generateFont(p);
+        if (font.getData().spaceXadvance < 2f) {
+            font.getData().spaceXadvance = Math.max(size * 0.35f, 4f);
+        }
+        return font;
     }
 
     private static ChangeListener onChange(final Runnable r) {
