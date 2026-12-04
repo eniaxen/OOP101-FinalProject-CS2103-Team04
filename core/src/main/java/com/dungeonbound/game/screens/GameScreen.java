@@ -58,6 +58,7 @@ import com.dungeonbound.game.entities.Player;
 import com.dungeonbound.game.ui.PlayerHud;
 import com.dungeonbound.game.story.QuestState;
 import com.dungeonbound.game.ai.SmallEnemyBrain;
+import com.dungeonbound.game.ai.EnemyDirector;
 import com.dungeonbound.game.entities.ArgonSprites;
 import com.dungeonbound.game.entities.BossBolts;
 import com.dungeonbound.game.entities.DarkOrb;
@@ -67,6 +68,11 @@ import com.dungeonbound.game.world.BossArena;
 import com.dungeonbound.game.story.StoryDirector;
 import com.dungeonbound.game.story.TutorialManager;
 import com.dungeonbound.game.story.WikiProgress;
+import com.dungeonbound.game.entities.Enemy;
+import com.dungeonbound.game.entities.PlayerFeetAligner;
+import com.dungeonbound.game.world.Door;
+import com.dungeonbound.game.story.GameSaveData;
+import com.dungeonbound.game.ui.FloatText;
 
 /**
  * Mga Nilalang — five-stage Filipino folklore dungeon gameplay screen.
@@ -74,110 +80,11 @@ import com.dungeonbound.game.story.WikiProgress;
  */
 public class GameScreen implements Screen {
 
-    /** Serializable account progress. Kept separate from transient combat/animation state. */
-    public static class GameSaveData {
-        public int dungeonStage, playerLevel, xp, maxHp, attack, magicAttack, coins, enemiesDefeated;
-        public float hp, mp, playerX, playerY;
-        public boolean tutorialMap, named, questReceived, questSeen, rewardClaimed, scrollGiven;
-        public boolean followedGuide, exploredDungeon, firstEncounterReady, journeyStarted, journeyArea, journeyContinue;
-        public boolean merchantStarted, merchantBought, merchantKills, merchantClaimed;
-        public int merchantKillStart;
-        public boolean hunterStarted, hunterKills, hunterBoss, hunterClaimed;
-        public int hunterKillStart;
-        public String playerName = "Bayani", difficulty = "Intermediate";
-        public String[] itemNames;
-        public int[] itemCounts;
-    }
 
     private static final int TILE = 16;
     private static final float VIEW_W = 960f;
     private static final float VIEW_H = 640f;
 
-
-    private static class Door {
-        final float x, y, w, h;
-        float open = 0f;
-        boolean opening = false;
-        float opacity = 1.0f;
-
-        Door(float x, float y, float w, float h) {
-            this.x = x;
-            this.y = y;
-            this.w = w;
-            this.h = h;
-        }
-    }
-
-    private static class Enemy {
-        final String type;
-        float x, y, hp, maxHp;
-        float animTime = 0f;
-        float attackCooldown = 0f;
-        float hitFlash = 0f;
-        boolean dying = false;
-        boolean dead = false;
-        float deathTime = 0f;
-        boolean facingLeft = true;
-        TextureRegion[] walkR, walkL, attackR, attackL, die;
-        String action = "walk";
-        boolean alerted = false;
-        float alertTime = 0f;
-        boolean boss = false;
-        String name = "";
-        float size = 48f;        // drawn size in pixels
-        float damage = 9f;       // damage to the player per hit
-        float speed = 1f;        // 1 = normal enemy speed
-        float reach = 34f;       // how close it must be to hit the player
-        float appear = 0f;       // appear effect: time passed
-        float appearTime = 0f;   // appear effect: total time (0 = no effect)
-        float homeX, homeY;      // spawn spot; bosses walk back here so they don't camp a bridge
-        SmallEnemyBrain brain;   // only roaming small creatures have one (it decides how they move)
-        boolean warn = false;    // shows the "!" while a dasher winds up for its lunge
-        // ---- Final boss (Argon): 4-direction art, ranged volleys, enrage, and a fall-and-vanish ending ----
-        boolean finalBoss = false;
-        int dir = 1;                 // 0 up, 1 down, 2 left, 3 right
-        boolean downed = false;      // lying on the ground: stays on screen while the ending speech plays
-        boolean enraged = false;     // phase 2 (half HP)
-        float specialTimer = 2.5f;   // counts down to the next volley
-        float castTime = 0f;         // > 0 while it stands still casting
-        int volleyCount = 0;
-        boolean vanishing = false;   // fading away after the speech
-        float vanish = 0f;           // 0..1
-        float stuckTime = 0f;    // how long a roamer has been making almost no progress (for de-aggro)
-        // Boss idle roam around home while not yet alerted
-        float roamTx = x, roamTy = y;
-        float roamWait = 0f;
-
-        Enemy(String type, float x, float y) {
-            this.type = type;
-            this.x = x;
-            this.y = y;
-            this.homeX = x;
-            this.homeY = y;
-            this.roamTx = x;
-            this.roamTy = y;
-            this.maxHp = this.hp = 85f;
-        }
-
-        /** True while the enemy is still fading in. It cannot hurt anyone or be hurt yet. */
-        boolean isAppearing() {
-            return appear < appearTime;
-        }
-
-        /** Applies one hit. Returns true only on the blow that starts the death animation. */
-        boolean takeDamage(float dmg) {
-            if (dead || dying || isAppearing() || (finalBoss && !alerted)) return false;   // Argon is untouchable until the speech ends
-            hp = Math.max(0f, hp - dmg);
-            hitFlash = 7f / 60f;
-            if (hp <= 0f) {
-                dying = true;
-                deathTime = 0f;
-                action = "die";
-                return true;
-            }
-            return false;
-        }
-    }
 
     private final Game game;
     private final AssetManager assets;
@@ -205,6 +112,26 @@ public class GameScreen implements Screen {
     private TextureRegion[] doorFrames;
     private final List<Door> doors = new ArrayList<>();
     private final List<Enemy> enemies = new ArrayList<>();
+
+    private final EnemyDirector.Host enemyHost = new EnemyDirector.Host() {
+        @Override public float playerX() { return px; }
+        @Override public float playerY() { return py; }
+        @Override public void setPlayerX(float x) { px = x; }
+        @Override public void setPlayerY(float y) { py = y; }
+        @Override public boolean canStand(float x, float y) { return GameScreen.this.canStand(x, y); }
+        @Override public boolean canStand(float x, float y, float r) { return GameScreen.this.canStand(x, y, r); }
+        @Override public boolean isWalkablePoint(float x, float y) { return GameScreen.this.isWalkablePoint(x, y); }
+        @Override public int[] nearestWalkable(int tx, int ty, float radius) { return GameScreen.this.nearestWalkable(tx, ty, radius); }
+        @Override public float[] randomPointInArea(int room) { return GameScreen.this.randomPointInArea(room); }
+        @Override public int roomOf(Enemy e) { return GameScreen.this.roomOf(e); }
+        @Override public boolean isPlayerNearArea(int room, float marginPx) { return GameScreen.this.isPlayerNearArea(room, marginPx); }
+        @Override public void hurtPlayer(Enemy e) { GameScreen.this.hurtPlayer(e); }
+        @Override public List<Enemy> enemies() { return enemies; }
+        @Override public StoryDirector story() { return story; }
+        @Override public Random random() { return random; }
+    };
+    private final EnemyDirector enemyDirector = new EnemyDirector(enemyHost);
+
     private final Map<String, TextureRegion[][]> smallAnims = new HashMap<>(); // type -> {walk, attack, die}
     private final boolean[] smallSpawned = new boolean[StageConfig.SMALL_SPAWNS.length];
     private final Map<String, TextureRegion[]> playerFrames = new HashMap<>();
@@ -342,17 +269,6 @@ public class GameScreen implements Screen {
     private int pendingLevelUps = 0;                                 // level-ups that still wait for a choice
     private final List<FloatText> floatTexts = new ArrayList<>();   // "+20 XP +P20" pop-ups above defeated enemies
 
-    private static class FloatText {
-        final float x, y;   // y = dungeon coordinates (grows downward)
-        final String text;
-        float time = 0f;
-
-        FloatText(float x, float y, String text) {
-            this.x = x;
-            this.y = y;
-            this.text = text;
-        }
-    }
     private float aimX = 1f, aimY = 0f; // direction the next fireball flies (y grows downward)
 
     /** Tells the fireballs about walls and enemies. */
@@ -361,7 +277,7 @@ public class GameScreen implements Screen {
     private static final float GUIDE_BODY_R = 11.0f;
     private static final float ENEMY_WALL_R = 5.5f;
     private final DoorwayAssist.Floor standCheck = this::canStand;   // lets fireballs check walls
-    private final DoorwayAssist.Floor playerStandCheck = this::canPlayerStandAt;
+    private final DoorwayAssist.Floor playerStandCheck = enemyDirector::canPlayerStandAt;
 
     private final Fireballs.World fireWorld = new Fireballs.World() {
         @Override
@@ -728,69 +644,12 @@ public class GameScreen implements Screen {
         }
     }
 
-    // ---- feet alignment: every walk frame (and every direction) is drawn so the feet touch the same spot ----
-    private static final float PLAYER_DRAW_W = 34f, PLAYER_DRAW_H = 46f;
-    private final Map<String, float[]> feetShiftY = new HashMap<>(); // per frame: extra y so the feet stay on the ground
-    private final Map<String, Float> feetShiftX = new HashMap<>();   // per direction: extra x so the feet stay centred
-
-    private static class FeetInfo {
-        float[] gap;   // space (game pixels) between the feet and the bottom edge of the frame
-        float idleX;   // x of the feet centre in the standing frame (game pixels)
-    }
-
-    /** Reads the strip's pixels and finds the lowest opaque row (the feet) of every frame. */
-    private FeetInfo measureFeet(String path, int frames, int idleFrame) {
-        Texture tex = getTex(path);
-        TextureData td = tex.getTextureData();
-        if (!td.isPrepared()) td.prepare();
-        Pixmap pm = td.consumePixmap();
-        int cw = pm.getWidth() / frames, ch = pm.getHeight();
-        FeetInfo fi = new FeetInfo();
-        fi.gap = new float[frames];
-        for (int f = 0; f < frames; f++) {
-            int bottom = -1;
-            for (int y = ch - 1; y >= 0 && bottom < 0; y--) {
-                for (int x = 0; x < cw; x++) {
-                    if ((pm.getPixel(f * cw + x, y) & 0xff) != 0) { bottom = y; break; }
-                }
-            }
-            if (bottom < 0) bottom = ch - 1;
-            fi.gap[f] = (ch - 1 - bottom) * PLAYER_DRAW_H / ch;
-            if (f == idleFrame) {
-                int min = cw, max = -1;
-                for (int y = Math.max(0, bottom - 5); y <= bottom; y++) {
-                    for (int x = 0; x < cw; x++) {
-                        if ((pm.getPixel(f * cw + x, y) & 0xff) != 0) { min = Math.min(min, x); max = Math.max(max, x); }
-                    }
-                }
-                fi.idleX = max < 0 ? PLAYER_DRAW_W / 2f : (min + max) / 2f / cw * PLAYER_DRAW_W;
-            }
-        }
-        if (td.disposePixmap()) pm.dispose();
-        return fi;
-    }
+    // ---- feet alignment (delegated) ----
+    private static final float PLAYER_DRAW_W = PlayerFeetAligner.DRAW_W, PLAYER_DRAW_H = PlayerFeetAligner.DRAW_H;
+    private final PlayerFeetAligner feetAligner = new PlayerFeetAligner();
 
     private void alignPlayerFeet() {
-        feetShiftY.clear();
-        feetShiftX.clear();
-        try {
-            FeetInfo down = measureFeet("player/walk_down_game.png", 7, IDLE_FRAME[1]);
-            float targetGap = down.gap[Math.min(IDLE_FRAME[1], down.gap.length - 1)];
-            float targetX = down.idleX;
-            String[] keys = {"up", "down", "left", "right"};
-            String[] files = {"player/walk_up.png", "player/walk_down_game.png", "player/walk_left.png", "player/walk_right.png"};
-            int[] frames = {7, 7, 8, 9};
-            for (int i = 0; i < keys.length; i++) {
-                FeetInfo fi = measureFeet(files[i], frames[i], IDLE_FRAME[i]);
-                float[] sy = new float[fi.gap.length];
-                for (int f = 0; f < sy.length; f++) sy[f] = targetGap - fi.gap[f];
-                feetShiftY.put(keys[i], sy);
-                feetShiftX.put(keys[i], targetX - fi.idleX);
-            }
-        } catch (Exception ex) {
-            feetShiftY.clear(); // if anything goes wrong, draw like before
-            feetShiftX.clear();
-        }
+        feetAligner.align(this::getTex, IDLE_FRAME);
     }
 
     private TextureRegion[] getEnemyStrip(String type, String state) {
@@ -1497,7 +1356,7 @@ public class GameScreen implements Screen {
         float oldPx = px, oldPy = py;
         float speed = 2.35f * 60f * dt;
         movePlayer(dx * speed, dy * speed);
-        resolveActorCollisions(); // separate player from enemies/NPC right after the step
+        enemyDirector.resolveActorCollisions(); // separate player from enemies/NPC right after the step
         playerMoving = Math.abs(px - oldPx) > 0.001f || Math.abs(py - oldPy) > 0.001f;
 
         if (playerMoving) {
@@ -1630,7 +1489,7 @@ public class GameScreen implements Screen {
                 if (smallSpawned[i] || StageConfig.SMALL_SPAWNS[i][3] == StageConfig.WITH_BOSS_STAGE) continue; // those come with their boss
                 float sx = StageConfig.SMALL_SPAWNS[i][0] * TILE + 8f;
                 float sy = StageConfig.SMALL_SPAWNS[i][1] * TILE + 8f;
-                if (Math.hypot(px - sx, py - sy) < StageConfig.SMALL_TRIGGER && hasLineOfSight(px, py, sx, sy)) spawnSmall(i);
+                if (Math.hypot(px - sx, py - sy) < StageConfig.SMALL_TRIGGER && enemyDirector.hasLineOfSight(px, py, sx, sy)) spawnSmall(i);
             }
         }
 
@@ -1665,10 +1524,10 @@ public class GameScreen implements Screen {
                 continue;
             }
             if (e.brain != null) {      // roaming small creature: it has its own way of moving
-                updateRoamer(e, dt, dist);
+                enemyDirector.updateRoamer(e, dt, dist);
                 continue;
             }
-            if (!e.alerted && dist < (e.boss ? 215.0 : 190.0) && hasLineOfSight(e.x, e.y, px, py)) {
+            if (!e.alerted && dist < (e.boss ? 215.0 : 190.0) && enemyDirector.hasLineOfSight(e.x, e.y, px, py)) {
                 e.alerted = true;
                 e.alertTime = 2.0f;
                 AudioManager.getInstance().playEnemyAlert();
@@ -1680,8 +1539,8 @@ public class GameScreen implements Screen {
             } else if (e.alerted && dist < (e.boss ? 320.0 : 230.0)) {
                 e.facingLeft = px < e.x;
                 double attackRange = e.reach;
-                float wallR = enemyWallRadius(e);
-                double minBodyDist = PLAYER_BODY_R + enemyBodyRadius(e);
+                float wallR = enemyDirector.enemyWallRadius(e);
+                double minBodyDist = PLAYER_BODY_R + enemyDirector.enemyBodyRadius(e);
                 if (dist > attackRange) {
                     e.action = "walk";
                     float vx = (px - e.x) / (float) dist;
@@ -1709,15 +1568,15 @@ public class GameScreen implements Screen {
                     hurtPlayer(e);
                 }
             } else if (e.alerted) {
-                walkHome(e, enemySpeed);
+                enemyDirector.walkHome(e, enemySpeed);
             } else if (e.boss) {
-                updateBossIdleRoam(e, enemySpeed * 0.45f, dt);
+                enemyDirector.updateBossIdleRoam(e, enemySpeed * 0.45f, dt);
             } else {
                 e.action = "walk";
             }
         }
 
-        resolveActorCollisions();
+        enemyDirector.resolveActorCollisions();
         settleDeaths();
 
         tickTutorial(dt, dx, dy, swung, cast, openedDoor);
@@ -1799,251 +1658,28 @@ public class GameScreen implements Screen {
     /** The player's move for this frame. Checks walls, closed doors, NPC (Norsh), and enemies. */
     private void movePlayer(float mx, float my) {
         if (mx != 0f) {
-            if (canPlayerStandAt(px + mx, py)) px += mx;
+            if (enemyDirector.canPlayerStandAt(px + mx, py)) px += mx;
             else if (my == 0f) py += DoorwayAssist.slide(playerStandCheck, px, py, mx, 0f);
         }
         if (my != 0f) {
-            if (canPlayerStandAt(px, py + my)) py += my;
+            if (enemyDirector.canPlayerStandAt(px, py + my)) py += my;
             else if (mx == 0f) px += DoorwayAssist.slide(playerStandCheck, px, py, 0f, my);
         }
     }
 
-    private float enemyBodyRadius(Enemy e) {
-        // Bosses are drawn much larger than their feet; use a bigger fraction of size so the player can't walk through the sprite.
-        return e.boss ? Math.min(38f, Math.max(16f, e.size * 0.32f)) : SMALL_BODY_R;
-    }
 
-    private float enemyWallRadius(Enemy e) {
-        return e.boss ? 7f : ENEMY_WALL_R;
-    }
 
-    private boolean canPlayerStandAt(float x, float y) {
-        if (!canStand(x, y)) return false;
-        // Hard body collision: never allow the player center inside another actor's body.
-        if (story != null && story.isGuideSolid() && !story.isGuideWalking()) {
-            float minD = PLAYER_BODY_R + GUIDE_BODY_R;
-            float dx = x - story.getGuideX();
-            float dy = y - story.getGuideY();
-            if (dx * dx + dy * dy < minD * minD) return false;
-        }
-        for (Enemy e : enemies) {
-            if (e.dead || e.dying || e.isAppearing()) continue;
-            // A one-tile bridge (Tikbalang–Kapre) cannot fit two bodies. Let the player through.
-            if (sharesNarrowPassage(x, y, e.x, e.y)) continue;
-            float minD = PLAYER_BODY_R + enemyBodyRadius(e);
-            float dx = x - e.x;
-            float dy = y - e.y;
-            if (dx * dx + dy * dy < minD * minD) return false;
-        }
-        return true;
-    }
 
     /** True on a one-tile corridor or bridge: open along one axis, walls on both sides of the other. */
-    private boolean isNarrow(float x, float y) {
-        boolean left = canStand(x - 11f, y);
-        boolean right = canStand(x + 11f, y);
-        boolean up = canStand(x, y - 11f);
-        boolean down = canStand(x, y + 11f);
-        boolean horiz = (left || right) && !up && !down;
-        boolean vert = (up || down) && !left && !right;
-        return horiz || vert;
-    }
 
     /** The player is trying to use a bridge that an enemy is standing on or guarding. */
-    private boolean sharesNarrowPassage(float x, float y, float ex, float ey) {
-        if (isNarrow(x, y) || isNarrow(ex, ey)) return true;
-        return isNarrow((x + ex) * 0.5f, (y + ey) * 0.5f);
-    }
 
     /** Boss / stationed enemy walks back to its spawn so it does not camp the bridge. */
-    private void walkHome(Enemy e, float enemySpeed) {
-        float dx = e.homeX - e.x;
-        float dy = e.homeY - e.y;
-        float d = (float) Math.hypot(dx, dy);
-        if (d <= 14f) {
-            e.alerted = false;
-            e.x = e.homeX;
-            e.y = e.homeY;
-            e.action = "walk";
-            return;
-        }
-        e.action = "walk";
-        e.facingLeft = e.homeX < e.x;
-        float step = enemySpeed * e.speed;
-        float vx = dx / d;
-        float vy = dy / d;
-        float wallR = enemyWallRadius(e);
-        float nx = e.x + vx * step;
-        float ny = e.y + vy * step;
-        if (canStand(nx, ny, wallR)) {
-            e.x = nx;
-            e.y = ny;
-        } else if (canStand(nx, e.y, wallR)) {
-            e.x = nx;
-        } else if (canStand(e.x, ny, wallR)) {
-            e.y = ny;
-        }
-    }
 
     /** Slow idle wander for bosses while they have not noticed the player yet. */
-    private void updateBossIdleRoam(Enemy e, float stepSpeed, float dt) {
-        e.action = "walk";
-        if (e.roamWait > 0f) {
-            e.roamWait -= dt;
-            e.facingLeft = e.roamTx < e.x;
-            return;
-        }
-        float dx = e.roamTx - e.x;
-        float dy = e.roamTy - e.y;
-        float d = (float) Math.hypot(dx, dy);
-        if (d <= 10f) {
-            e.roamWait = 0.7f + random.nextFloat() * 1.2f;
-            // Stay inside the boss's own patch of floor — do not wander into the next room.
-            float radius = 18f + random.nextFloat() * 22f;
-            float angle = random.nextFloat() * (float) (Math.PI * 2);
-            float tx = e.homeX + (float) Math.cos(angle) * radius;
-            float ty = e.homeY + (float) Math.sin(angle) * radius;
-            float maxR = 46f;
-            if (Math.hypot(tx - e.homeX, ty - e.homeY) <= maxR && canStand(tx, ty, 4.5f)) {
-                e.roamTx = tx;
-                e.roamTy = ty;
-            } else {
-                e.roamTx = e.homeX;
-                e.roamTy = e.homeY;
-            }
-            return;
-        }
-        // Leash: if a step would leave the home patch, walk back instead of into a wall or the player room.
-        if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > 52f) {
-            e.roamTx = e.homeX;
-            e.roamTy = e.homeY;
-        }
-        e.facingLeft = e.roamTx < e.x;
-        float vx = dx / d;
-        float vy = dy / d;
-        float wallR = enemyWallRadius(e);
-        float nx = e.x + vx * stepSpeed * e.speed;
-        float ny = e.y + vy * stepSpeed * e.speed;
-        if (canStand(nx, ny, wallR)) {
-            e.x = nx;
-            e.y = ny;
-        } else if (canStand(nx, e.y, wallR)) {
-            e.x = nx;
-        } else if (canStand(e.x, ny, wallR)) {
-            e.y = ny;
-        } else {
-            e.roamWait = 0.2f;
-            e.roamTx = e.homeX;
-            e.roamTy = e.homeY;
-        }
-    }
 
-    private boolean hasLineOfSight(float x1, float y1, float x2, float y2) {
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float dist = (float) Math.hypot(dx, dy);
-        int steps = Math.max(1, (int) Math.ceil(dist / 4f));
-        for (int i = 1; i < steps; i++) {
-            float t = (float) i / steps;
-            if (!isWalkablePoint(x1 + dx * t, y1 + dy * t)) return false;
-        }
-        return true;
-    }
 
     /** Separates overlapping Player-NPC, Player-Enemy, and Enemy-Enemy pairs without pushing anyone into walls. */
-    private void resolveActorCollisions() {
-        // 1. Player <-> Norsh (NPC)
-        if (story != null && story.isGuideSolid()) {
-            float gx = story.getGuideX();
-            float gy = story.getGuideY();
-            float dx = px - gx;
-            float dy = py - gy;
-            float d = (float) Math.hypot(dx, dy);
-            float minD = PLAYER_BODY_R + GUIDE_BODY_R;
-            if (d < minD) {
-                float ux = d < 0.001f ? 0f : dx / d;
-                float uy = d < 0.001f ? 1f : dy / d;
-                float push = minD - d;
-                float nx = px + ux * push;
-                float ny = py + uy * push;
-                if (canStand(nx, ny)) {
-                    px = nx;
-                    py = ny;
-                } else if (canStand(nx, py)) {
-                    px = nx;
-                } else if (canStand(px, ny)) {
-                    py = ny;
-                }
-            }
-        }
-
-        // 2. Player <-> Enemies (push both out so neither tunnels through the other)
-        for (Enemy e : enemies) {
-            if (e.dead || e.dying || e.isAppearing()) continue;
-            if (sharesNarrowPassage(px, py, e.x, e.y)) continue;
-            float dx = px - e.x;
-            float dy = py - e.y;
-            float d = (float) Math.hypot(dx, dy);
-            float minD = PLAYER_BODY_R + enemyBodyRadius(e);
-            if (d < minD) {
-                float ux = d < 0.001f ? 1f : dx / d;
-                float uy = d < 0.001f ? 0f : dy / d;
-                float overlap = minD - d + 0.5f; // small extra so they don't stick
-                float pShift = overlap * 0.5f;
-                float eShift = overlap * 0.5f;
-                float wallR = enemyWallRadius(e);
-
-                float enx = e.x - ux * eShift;
-                float eny = e.y - uy * eShift;
-                if (canStand(enx, eny, wallR)) {
-                    e.x = enx;
-                    e.y = eny;
-                } else {
-                    pShift = overlap; // enemy can't move, push player fully out
-                }
-
-                float pnx = px + ux * pShift;
-                float pny = py + uy * pShift;
-                if (canStand(pnx, pny)) {
-                    px = pnx;
-                    py = pny;
-                } else if (canStand(pnx, py)) {
-                    px = pnx;
-                } else if (canStand(px, pny)) {
-                    py = pny;
-                }
-            }
-        }
-
-        // 3. Enemy <-> Enemy
-        for (int i = 0; i < enemies.size(); i++) {
-            Enemy a = enemies.get(i);
-            if (a.dead || a.dying || a.isAppearing()) continue;
-            for (int j = i + 1; j < enemies.size(); j++) {
-                Enemy b = enemies.get(j);
-                if (b.dead || b.dying || b.isAppearing()) continue;
-                float dx = a.x - b.x;
-                float dy = a.y - b.y;
-                float d = (float) Math.hypot(dx, dy);
-                float minD = enemyBodyRadius(a) + enemyBodyRadius(b);
-                if (d < minD) {
-                    float ux = d < 0.001f ? ((i % 2 == 0) ? 1f : -1f) : dx / d;
-                    float uy = d < 0.001f ? 0f : dy / d;
-                    float half = (minD - d) * 0.5f;
-                    float rA = enemyWallRadius(a);
-                    float rB = enemyWallRadius(b);
-                    if (canStand(a.x + ux * half, a.y + uy * half, rA)) {
-                        a.x += ux * half;
-                        a.y += uy * half;
-                    }
-                    if (canStand(b.x - ux * half, b.y - uy * half, rB)) {
-                        b.x -= ux * half;
-                        b.y -= uy * half;
-                    }
-                }
-            }
-        }
-    }
 
     /** An enemy that is close enough hits the player (once per attack cooldown). */
     private void hurtPlayer(Enemy e) {
@@ -2063,120 +1699,8 @@ public class GameScreen implements Screen {
     }
 
     /** One frame of a roaming small creature: it patrols / wanders / circles until it notices you, then chases in its own style. */
-    private void updateRoamer(Enemy e, float dt, double dist) {
-        SmallEnemyBrain brain = e.brain;
-        int room = roomOf(e);
-        boolean playerNearRoom = room < 0 || isPlayerNearArea(room, 16f);
-
-        if (!playerNearRoom) {
-            if (e.alerted) {
-                e.alerted = false;
-                e.alertTime = 0f;
-                e.stuckTime = 0f;
-                brain.calm();
-            }
-        } else if (!e.alerted && dist < StageConfig.ROAM_AGGRO && hasLineOfSight(e.x, e.y, px, py)) {
-            e.alerted = true;
-            e.alertTime = 0.5f;
-            e.stuckTime = 0f;
-            AudioManager.getInstance().playEnemyAlert();
-        } else if (e.alerted && dist > StageConfig.ROAM_LEASH) {
-            e.alerted = false;
-            e.alertTime = 0f;
-            e.stuckTime = 0f;
-            brain.calm();
-        }
-        e.warn = false;
-        float speed = 0.72f * 60f * e.speed;
-
-        if (e.alerted && e.alertTime > 0f) {
-            e.alertTime = Math.max(0f, e.alertTime - dt);
-            e.action = "walk";
-            e.facingLeft = px < e.x;
-        } else if (e.alerted) {
-            e.facingLeft = px < e.x;
-            if (dist > e.reach) {
-                e.action = "walk";
-                brain.chase(dt, e.x, e.y, px, py, (float) dist, speed);
-                e.warn = brain.isWindingUp();
-                moveRoamer(e, dt);
-                if (e.stuckTime > 1.2f && !hasLineOfSight(e.x, e.y, px, py)) {
-                    e.alerted = false;
-                    e.alertTime = 0f;
-                    e.stuckTime = 0f;
-                    brain.calm();
-                }
-            } else {
-                e.action = "attack";
-                e.stuckTime = 0f;
-                hurtPlayer(e);
-            }
-        } else {
-            e.action = "walk";
-            if (room >= 0 && !brain.isReturning() && !brain.hasWaypoint()) {
-                float[] spot = randomPointInArea(room);
-                brain.setWaypoint(spot[0], spot[1]);
-            }
-            brain.idle(dt, e.x, e.y, speed);
-            moveRoamer(e, dt);
-            if (e.stuckTime > 1.0f) {
-                brain.blocked();
-                e.stuckTime = 0f;
-            }
-            if (brain.getMoveX() < -0.01f) e.facingLeft = true;
-            else if (brain.getMoveX() > 0.01f) e.facingLeft = false;
-        }
-    }
 
     /** Moves a roaming creature where its brain wants to go, sliding along walls and respecting player collision. */
-    private void moveRoamer(Enemy e, float dt) {
-        float mx = e.brain.getMoveX();
-        float my = e.brain.getMoveY();
-        if (mx == 0f && my == 0f) {
-            e.stuckTime = 0f;
-            return;
-        }
-        float wallR = enemyWallRadius(e);
-        float minPlayerD = PLAYER_BODY_R + enemyBodyRadius(e);
-        float ox = e.x;
-        float oy = e.y;
-        float nx = e.x + mx;
-        float ny = e.y + my;
-
-        boolean hitsPlayer = Math.hypot(px - nx, py - ny) < minPlayerD
-            && Math.hypot(px - nx, py - ny) < Math.hypot(px - ox, py - oy);
-
-        if (hitsPlayer) {
-            if (e.alerted) hurtPlayer(e);
-            e.brain.blocked();
-            e.stuckTime = 0f;
-            return;
-        }
-
-        if (canStand(nx, ny, wallR)) {
-            e.x = nx;
-            e.y = ny;
-        } else if (canStand(nx, e.y, wallR)) {
-            e.x = nx;
-        } else if (canStand(e.x, ny, wallR)) {
-            e.y = ny;
-        }
-
-        double intended = Math.hypot(mx, my);
-        double actual = Math.hypot(e.x - ox, e.y - oy);
-        if (intended > 0.01 && actual < intended * 0.25) {
-            e.brain.blocked();
-            e.stuckTime += dt;
-        } else {
-            e.stuckTime = 0f;
-        }
-
-        if (!canStand(e.x, e.y, wallR)) {
-            int[] safe = nearestWalkable((int) (e.x / TILE), (int) (e.y / TILE), wallR);
-            e.x = safe[0] * TILE + 8f;
-            e.y = safe[1] * TILE + 8f;
-        }
-    }
 
     /** XP and pesos: small creatures 20; each boss carries its own reward on BossType. */
     private int rewardFor(Enemy e) {
@@ -2601,8 +2125,8 @@ public class GameScreen implements Screen {
 
         float feetOffX = 0f, feetOffY = 0f;
         if (!(playerAttackTime > 0f && !customWeapon) && !weaponAttack) {
-            float[] sy = feetShiftY.get(WALK_KEY[facing]);
-            Float sx = feetShiftX.get(WALK_KEY[facing]);
+            float[] sy = feetAligner.getFeetShiftY().get(WALK_KEY[facing]);
+            Float sx = feetAligner.getFeetShiftX().get(WALK_KEY[facing]);
             if (sy != null && pIdx < sy.length) feetOffY = sy[pIdx];
             if (sx != null) feetOffX = sx;
         }
@@ -3109,8 +2633,8 @@ public class GameScreen implements Screen {
             return;
         }
 
-        float wallR = enemyWallRadius(e);
-        double minBodyDist = PLAYER_BODY_R + enemyBodyRadius(e);
+        float wallR = enemyDirector.enemyWallRadius(e);
+        double minBodyDist = PLAYER_BODY_R + enemyDirector.enemyBodyRadius(e);
         if (dist > e.reach) {
             e.action = "walk";
             float vx = (px - e.x) / (float) dist;

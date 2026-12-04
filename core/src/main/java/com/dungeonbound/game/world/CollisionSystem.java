@@ -1,11 +1,10 @@
 package com.dungeonbound.game.world;
 
 /**
- * Actor-vs-actor collision resolution and doorway assist.
- * resolveActorCollisions and DoorwayAssist usage will move here from GameScreen.
+ * Placeholder for future extraction of actor-vs-actor collision resolution
+ * currently implemented in {@code GameScreen.resolveActorCollisions()}.
+ * Doorway / stand checks already live in {@link DoorwayAssist} and {@link DungeonMap}.
  */
-public class CollisionSystem {
-    public void resolveActorCollisions(/* actors */) {
-        // TODO: extract from GameScreen
-    }
+public final class CollisionSystem {
+    private CollisionSystem() {}
 }
