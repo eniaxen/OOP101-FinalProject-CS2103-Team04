@@ -25,6 +25,15 @@ There are plenty of dungeon and fantasy games, but few are built around Filipino
 - **Students & cultural enthusiasts** — An in-game Bestiary/Wiki and lore pages in English and Tagalog that introduce Filipino mythical creatures.
 
 ---
+🎬 App Preview
+
+<a href="https://www.youtube.com/watch?v=QGUouiCEbAc">
+<img src="https://img.youtube.com/vi/QGUouiCEbAc/maxresdefault.jpg"
+alt="App Preview Video"
+width="100%">
+</a>
+
+Click the preview to watch the video.
 
 ## Features
 
