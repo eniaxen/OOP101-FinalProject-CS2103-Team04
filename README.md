@@ -25,6 +25,15 @@ There are plenty of dungeon and fantasy games, but few are built around Filipino
 - **Students & cultural enthusiasts** — An in-game Bestiary/Wiki and lore pages in English and Tagalog that introduce Filipino mythical creatures.
 
 ---
+🎬 App Preview
+
+<a href="https://www.youtube.com/watch?v=QGUouiCEbAc">
+<img src="https://img.youtube.com/vi/QGUouiCEbAc/maxresdefault.jpg"
+alt="App Preview Video"
+width="100%">
+</a>
+
+Click the preview to watch the video.
 
 ## Features
 
@@ -163,6 +172,17 @@ OOP101-FinalProject-CS2103-Team04/
 └── README.md
 
 ```
+
+## UML / Architecture Diagram
+
+This architecture diagram was generated from [GitDiagram](https://gitdiagram.com/eniaxen/oop101-finalproject-cs2103-team04) for the **Dungeonbound** repository (`OOP101-FinalProject-CS2103-Team04`), illustrating the relationships across the launcher, screens, gameplay entities, persistence, story/bestiary, and UI modules[cite: 3].
+
+<details open>
+  <summary>View the UML / Architecture Diagram</summary>
+  <p align="center">
+    <img src="UML DIAGRAM/diagram.png" alt="Dungeonbound UML and Architecture Diagram" width="750" />
+  </p>
+</details>
 
 ---
 
