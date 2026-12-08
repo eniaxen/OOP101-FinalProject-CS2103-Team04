@@ -33,9 +33,14 @@ public class EndingCard {
         if (active) t += dt;
     }
 
-    /** True once the whole message is visible and the "press R" hint is showing. */
+    /** True once the whole message is visible and the "press space" hint is showing. */
     public boolean isReadyForInput() {
         return active && t > 6.5f;
+    }
+
+    /** Skips the fade-in (first click), so a player can read the card immediately. */
+    public void reveal() {
+        if (active && t < 7f) t = 7f;
     }
 
     public void render(SpriteBatch batch, BitmapFont big, BitmapFont medium, BitmapFont small,
@@ -44,8 +49,8 @@ public class EndingCard {
         boolean tl = Lang.isTL();
         String l1 = tl ? "ANG WAKAS..." : "THE END...";
         String l2 = tl ? "O BAKA SIMULA PA LANG?" : "OR PERHAPS, JUST THE BEGINNING?";
-        String hint = tl ? "Pindutin ang R para maglaro ulit  |  ESC para sa menu"
-                         : "Press R to play again  |  ESC for the menu";
+        String hint = tl ? "Pindutin ang SPACE para bumalik sa menu"
+                         : "Press SPACE to return to the menu";
 
         float a1 = clamp((t - 1.0f) / 1.5f);
         float a2 = clamp((t - 3.6f) / 1.8f);

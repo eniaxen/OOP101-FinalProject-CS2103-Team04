@@ -2586,8 +2586,12 @@ public class GameScreen implements Screen {
                     fadeTo(1f, 0.4f, () -> {
                         finalPhase = FinalPhase.ENDING;
                         finalEnded = true;
-                        gameWon = true;                // the usual R / ESC handling takes over after the ending card
-                        endingCard.start();
+                        gameWon = true;
+                        // After Argon: epilogue scenes (postRunnable avoids dispose mid-callback).
+                        // Pass the player's typed name so the ending GIFs show it instead of "PLAYER NAME".
+                        final String endingName = (story != null && story.state != null && story.state.playerName != null)
+                            ? story.state.playerName : "Bayani";
+                        Gdx.app.postRunnable(() -> game.setScreen(new EndingStoryScreen(game, endingName)));
                     });
                 }
                 break;

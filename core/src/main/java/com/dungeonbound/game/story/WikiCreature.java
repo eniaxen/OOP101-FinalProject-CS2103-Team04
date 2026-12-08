@@ -32,16 +32,20 @@ public final class WikiCreature {
         this(id, number, name, loreTl, loreEn, bg, panel, bar, id);
     }
 
-    /** @param animId atlas anim/blur stem (use when source sheets were packed under the wrong name). */
+    /**
+     * @param animId atlas anim stem, only when the source anim spritesheet was packed
+     *               under the other creature's name. Cards and blurred cards always
+     *               use this creature's own id.
+     */
     private WikiCreature(String id, int number, String name, String loreTl, String loreEn,
                          Color bg, Color panel, Color bar, String animId) {
         this.id = id; this.number = number; this.name = name;
         this.cardRegion = "card_" + id;
         this.animRegion = "anim_" + animId;
-        this.blurRegion = "blur_" + animId;
+        this.blurRegion = "blur_" + id;
         this.cardFile = "wiki/card_" + id + ".png";
         this.animFile = "wiki/anim_" + animId + ".png";
-        this.blurFile = "wiki/blur_" + animId + ".png";
+        this.blurFile = "wiki/blur_" + id + ".png";
         this.loreTl = loreTl;
         this.loreEn = loreEn;
         this.bg = bg; this.panel = panel; this.bar = bar;
@@ -119,7 +123,7 @@ public final class WikiCreature {
           + "The Berberoka is counted among the well-known creatures of Philippine folklore. In many stories "
           + "it is always dangerous, using water to win the trust of people.",
             rgb(5, 60, 20), rgb(59, 133, 58), rgb(34, 75, 43),
-            "balbal"), // atlas sheets were packed swapped with Balbal
+            "balbal"), // anim sheet is packed as anim_balbal; the card/blur use berberoka art
 
         new WikiCreature("balbal", 3, "Balbal",
             "Ang Balbal ay isang nilalang sa mitolohiyang Pilipino na kumakain ng bangkay o laman ng mga "
@@ -150,7 +154,7 @@ public final class WikiCreature {
           + "The Balbal is considered one of the well-known creatures associated with the aswang. In many "
           + "stories it is always dangerous and feeds on the flesh of the dead.",
             rgb(4, 35, 64), rgb(29, 65, 115), rgb(15, 37, 74),
-            "berberoka"), // atlas sheets were packed swapped with Berberoka
+            "berberoka"), // anim sheet is packed as anim_berberoka; the card/blur use balbal art
 
         new WikiCreature("amalanhig", 4, "Amalanhig",
             "Ang Amalanhig (o Maranhig) ay isang nilalang sa mitolohiyang Pilipino na nauugnay sa mga patay "
