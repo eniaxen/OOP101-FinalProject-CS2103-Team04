@@ -130,6 +130,7 @@ public class DialogueRunner implements Disposable {
     private static final float PORT = 108f;                       // portrait frame size (restored for Norsh / NPCs)
     private static final float PORT_INNER = 84f;                  // portrait image size inside the frame (centered)
     private static final float TEXT_PX = 20f;
+    private float textPx = TEXT_PX;
     private static final float FIELD_W = 340f, FIELD_H = 48f, INPUT_PX = 28f;   // name field, right of portrait
     private static final Color INK = new Color(0.20f, 0.11f, 0.05f, 1f);    // dark brown (the frame interior is white)
     private static final Color BROWN = new Color(0.62f, 0.33f, 0.04f, 1f);
@@ -369,12 +370,19 @@ public class DialogueRunner implements Disposable {
         if (hasPortrait) portraitImg.setDrawable(new TextureRegionDrawable(s.portrait));
     }
 
+    /** Overrides the dialogue text size in px (default {@link #TEXT_PX}). Applies to the next line. */
+    public DialogueRunner setTextPx(float px) {
+        this.textPx = Math.max(10f, px);
+        text.setPx(this.textPx);
+        return this;
+    }
+
     private void layoutText() {
         // more clearance from the portrait so dialogue text does not sit on the face
         float tx = hasPortrait ? portraitGroup.getX() + PORT + 32f : 70f;
         float tw = BOX_W * (1 - BOX_PAD_R) - tx;
         text.setBounds(tx, textBottom, tw, textTop - textBottom);
-        text.setPx(TEXT_PX);
+        text.setPx(textPx);
     }
 
     private void advance() {

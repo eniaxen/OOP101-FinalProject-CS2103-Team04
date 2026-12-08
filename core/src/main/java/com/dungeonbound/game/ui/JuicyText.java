@@ -11,6 +11,7 @@ import com.badlogic.gdx.utils.Array;
  *
  * Markup:   {w}...{/w} wave     {s}...{/s} shake     {y} {r} {b} {g} ... {/}  colour (yellow/amber, red, blue, green)
  *           {p} = extra pause     \n = new line      "{{" = a literal "{"
+ *           {slow}...{/slow} slower typing   {fast}...{/fast} faster typing
  * Effects:  typewriter (CPS), pause after . , ? ! : ; and "...", letter "pop" (back-out scale), wave, shake.
  *
  * The owner calls update(dt) once per frame (this actor does NOT use act(), so Stage.act() cannot double the time).
@@ -29,7 +30,7 @@ public class JuicyText extends Actor {
 
     private static final class G {
         char c; String s; boolean wave, shake, space; Color col;
-        float x; int line; float adv; float at;     // layout + reveal time
+        float x; int line; float adv; float at; float spd = 1f;     // layout + reveal time
     }
 
     private final BitmapFont font;
@@ -52,6 +53,7 @@ public class JuicyText extends Actor {
     public void setText(String markup) {
         glyphs.clear();
         boolean wave = false, shake = false; Color col = null; float extraPause = 0f;
+        float spd = 1f;
         Array<Float> pauseBefore = new Array<>();
         for (int i = 0; i < markup.length(); i++) {
             char ch = markup.charAt(i);
@@ -72,6 +74,10 @@ public class JuicyText extends Actor {
                             case "g": col = GREEN; continue;
                             case "/": case "/y": case "/r": case "/b": case "/g": col = null; continue;
                             case "p": extraPause += 0.4f; continue;
+                            case "slow": spd = 0.55f; continue;
+                            case "/slow": spd = 1f; continue;
+                            case "fast": spd = 2f; continue;
+                            case "/fast": spd = 1f; continue;
                             default: continue;                                               // unknown tag: ignore
                         }
                     }
@@ -79,6 +85,7 @@ public class JuicyText extends Actor {
             }
             G g = new G();
             g.c = ch; g.s = String.valueOf(ch); g.wave = wave; g.shake = shake; g.col = col; g.space = ch == ' ';
+            g.spd = spd;
             glyphs.add(g); pauseBefore.add(extraPause); extraPause = 0f;
         }
         layout();
@@ -88,7 +95,7 @@ public class JuicyText extends Actor {
             G g = glyphs.get(i);
             t += pauseBefore.get(i);
             g.at = t;
-            t += 1f / CHARS_PER_SEC;
+            t += (1f / CHARS_PER_SEC) / Math.max(0.1f, g.spd);
             char nx = i + 1 < glyphs.size ? glyphs.get(i + 1).c : ' ';
             boolean endOfWord = nx == ' ' || nx == '\n' || i + 1 == glyphs.size;
             if (endOfWord) {
